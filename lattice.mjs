@@ -115,14 +115,22 @@ export function wallHalfCount(L) {
  * flanks — extruded through a wall. `inflate` offsets the profile outward, which
  * is how the ring of wall kept round the dip is built; `side` picks the Y wall,
  * +1 being the one the lattice cutters are built on.
+ *
+ * `shape: 'rect'` drops the slope and cuts a plain rectangle instead. The square
+ * grid needs that: its cells are rectilinear, so a sloped flank slices the rail
+ * under the dip diagonally and leaves the uprights beside it as stubs over the
+ * opening.
  */
 export function notchSolid(Manifold, L, { inflate = 0, side = -1 } = {}) {
-  const { bottomHalf, halfWidth, depth, floorZ } = L.notch;
+  const { bottomHalf, halfWidth, depth, floorZ, shape } = L.notch;
   const b = bottomHalf + inflate;
   const t = halfWidth + inflate;
   const d = depth + inflate;
   const through = L.wall + 8;
-  return Manifold.extrude([[-b, -inflate], [b, -inflate], [t, d], [-t, d]], through)
+  const profile = shape === 'rect'
+    ? [[-t, -inflate], [t, -inflate], [t, d], [-t, d]]
+    : [[-b, -inflate], [b, -inflate], [t, d], [-t, d]];
+  return Manifold.extrude(profile, through)
     .rotate(90, 0, 0) // profile's y becomes +Z, the extrusion runs down -Y
     .translate(0, side * L.halfD + through / 2, floorZ);
 }
@@ -355,30 +363,29 @@ export function countColumns(fl, rows) {
 // thing to keep small is the opening.
 
 /**
- * Fill each span with whole square openings: `n * hole + (n + 1) * strut`. The
+ * Fill each span with whole square openings: `n * hole + (n + 1) * member`. The
  * same member runs against the frame at both ends, so the frame reads as one of
  * the pattern's own members rather than as a margin, every opening is whole, and
  * nothing is left as a partial cell for a cut plane to slice into a stub.
  *
  * One opening size is shared by both wall pairs and both axes, or the cells stop
- * being squares. The count in each direction is the one nearest the requested
+ * being squares. Uprights and rails are separate widths, so the two can be dialled
+ * on their own; the count in each direction is the one nearest the requested
  * pitch, and the member absorbs whatever that leaves over.
  */
-export function squareSpans({ spanW, spanD, spanZ, holeSize, strut }) {
-  const pitch = holeSize + strut;
-  const count = (span) => Math.max(1, Math.round((span - strut) / pitch));
-  const colsW = count(spanW);
-  const colsD = count(spanD);
-  const rows = count(spanZ);
+export function squareSpans({ spanW, spanD, spanZ, holeSize, strutV, strutH }) {
+  const colsW = Math.max(1, Math.round((spanW - strutV) / (holeSize + strutV)));
+  const colsD = Math.max(1, Math.round((spanD - strutV) / (holeSize + strutV)));
+  const rows = Math.max(1, Math.round((spanZ - strutH) / (holeSize + strutH)));
   const hole = Math.min(
-    (spanW - (colsW + 1) * strut) / colsW,
-    (spanD - (colsD + 1) * strut) / colsD,
-    (spanZ - (rows + 1) * strut) / rows,
+    (spanW - (colsW + 1) * strutV) / colsW,
+    (spanD - (colsD + 1) * strutV) / colsD,
+    (spanZ - (rows + 1) * strutH) / rows,
   );
   if (!(hole > 1)) {
     throw new Error(
       `No room for ${holeSize} mm square holes in that span — `
-      + 'shrink the strut, the wall or the bands.',
+      + 'shrink the members, the wall or the bands.',
     );
   }
   const member = (span, n) => (span - n * hole) / (n + 1);
@@ -419,10 +426,9 @@ export function squareWallHoles(Manifold, L) {
 }
 
 /** How the square openings fall across a panel's own border. */
-export function squarePanelSpan(halfX, halfY, hole, strut) {
-  const pitch = hole + strut;
-  const n = Math.max(1, Math.round((2 * halfX - strut) / pitch));
-  const m = Math.max(1, Math.round((2 * halfY - strut) / pitch));
+export function squarePanelSpan(halfX, halfY, hole, strutX, strutY) {
+  const n = Math.max(1, Math.round((2 * halfX - strutX) / (hole + strutX)));
+  const m = Math.max(1, Math.round((2 * halfY - strutY) / (hole + strutY)));
   const sx = (2 * halfX - n * hole) / (n + 1);
   const sy = (2 * halfY - m * hole) / (m + 1);
   return {

@@ -14,7 +14,7 @@ from code, all verified geometrically.
 | Flush lid | `out/flush-80x80-h60-hole10-lid.stl` | 80 x 80 mm, lattice top, plug and four grip nubs |
 | Edge box | `out/edge-anchor-80x80-h60-hole11-box.stl` | 80 x 80 x 60 mm, the flush box with the lattice run out to the frame and the panel grid anchored; 34.9 g with its lid |
 | Edge lid | `out/edge-anchor-80x80-h60-hole11-lid.stl` | 80 x 80 mm, same plug and nubs, pattern out to the plug ring |
-| Square box | `out/square-80x80-h60-hole8-box.stl` | 80 x 80 x 60 mm, the edge box with square windows; 39.0 g with its lid |
+| Square box | `out/square-80x80-h60-hole8-box.stl` | 80 x 80 x 60 mm, the edge box with square windows; 38.8 g with its lid |
 | Square lid | `out/square-80x80-h60-hole8-lid.stl` | 80 x 80 mm, same plug and nubs, windows out to the plug ring |
 | Vase box | `out/vase-80x80-h60-p12.4-d4-sep-box.stl` | 80 x 80 x 60 mm, pleated wall of one 0.55 mm bead, spiral vase mode |
 | Vase cap | `out/vase-80x80-h60-p12.4-d4-sep-cap.stl` | 80 x 80 mm, a skirt that drops over the box; `-sep` means it is delivered clear of the box |
@@ -82,6 +82,7 @@ node verify-vase.mjs                         # vase box: one bead, floor, folds,
 node verify-parts.mjs out/vase-...-box.stl out/vase-...-cap.stl   # the exported pair
 node elevation.mjs out/edge-...-box.stl      # one wall of a part, dead flat, nothing behind it
 node elevation.mjs out/edge-...-box.stl --side   # the same for the side wall
+node elevation.mjs out/square-...-box.stl --back  # the dipped wall: the finger dip is on -Y
 node shot.mjs "http://localhost:4321/?shape=flush" out/page.png
 ```
 
@@ -306,6 +307,16 @@ the dial: the built window is what prints, so it is the number to read back.
 Note the ceiling: ask for 12 mm and the window comes back at 10.4, because the
 tallest square that fits between the bands caps it. The member absorbs the rest.
 
+The two member directions are separate dials — `strutV` for the uprights (the
+vertical bars, measured across) and `strutH` for the rails (the horizontal ones,
+measured up the wall). Both are treated the same way the single `strut` always
+was: a floor, not an exact size, because the opening absorbs whatever the cell
+count leaves over. Set uprights 2 and rails 5 and the part comes back with
+2.80 mm uprights and 5.04 mm rails — the rails follow their dial, the uprights
+stay near theirs instead of being dragged along, and neither goes thinner than
+asked. `strutV`/`strutH` of 0 mean "the same as `strut`", which is what the
+diamond styles use.
+
 What the pattern gains is a frame with no special case in it. Each span is filled
 as `n * window + (n + 1) * member`, so the same member runs against the frame on
 all four sides: every opening is whole, nothing is cut in half, and the end
@@ -323,7 +334,7 @@ members *are* the corner posts. That shows up directly in `verify-square.mjs`:
   the release side.
 
 At 80x80x60 that is 238 openings (140 walls, 49 base, 49 lid), 3.0 mm uprights,
-3.1 mm rails and 39.0 g for the pair — 27.4 g box and 11.6 g lid, against 34.9 g
+3.1 mm rails and 38.8 g for the pair — 27.2 g box and 11.6 g lid, against 34.9 g
 for the diamond edge box. It is heavier for two reasons from the same trade:
 fewer and larger openings, and members 3 mm wide where the diamond's strut
 measures 3.2 mm only across its diagonal.
@@ -331,6 +342,30 @@ measures 3.2 mm only across its diagonal.
 The panels are perforated with the same opening so the box reads as one material;
 the member beside them refits to whatever its border leaves — 3.0 mm on the base,
 2.6 mm on the lid, whose border has to cover the plug ring.
+
+### The dip has to be rectilinear too
+
+The finger dip was the one part of the style that still belonged to the diamond
+boxes: the lower half of a hexagon, flanks at 60° off its floor. Through a
+rectilinear grid that is a mess — measured on the 80 mm box, the sloped flanks
+sliced the rail under the dip diagonally and left two uprights hanging over the
+opening, and the 3 mm solid ring meant to keep the lattice off it only traded
+that for a solid patch with ragged edges.
+
+The square box drops **whole bays of windows** instead. The flank has to bisect an
+upright rather than sit between two of them, so the candidate flanks are the
+upright centres and the dip takes whichever is nearest the width asked for; the
+bay count then falls out of that rather than being asserted. That detail matters
+more than it sounds: when the grid has an **even** number of columns its centre
+line is a member, not a window, so an odd number of bays would cut the two
+windows beside the middle exactly in half. At the defaults the dip is 3 bays,
+31.6 mm wide, 12.7 mm deep — the 32 mm asked for rounds to the nearest flank —
+with its floor on the rail below the top row and 1.5 mm of each flanking upright
+kept, running floor to rim.
+
+Because nothing is half cut, the dip needs no ring: `notchBorder` is 0 for this
+style and the boundary is already one of the pattern's own members. `notchDepth`
+still works, as the number of window rows to drop.
 
 ## How the lattice is built
 

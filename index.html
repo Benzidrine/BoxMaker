@@ -150,9 +150,9 @@ const EDGE_DEFAULTS = {
 // every window is whole and the frame is one of the pattern's own members.
 const SQUARE_DEFAULTS = {
   width: 80, depth: 80, height: 60, wall: 1.6, base: 1.6,
-  holeSize: 8, strut: 3, cornerPost: 0, bottomBand: 0, topBand: 2,
+  holeSize: 8, strut: 3, strutV: 3, strutH: 3, cornerPost: 0, bottomBand: 0, topBand: 2,
   lidGap: 0.15, plugDepth: 5, plugChamfer: 0.5, nubProud: 0.35,
-  gripNotch: true, notchWidth: 26, notchDepth: 7, notchSlope: 60, notchBorder: 3,
+  gripNotch: true, notchWidth: 32, notchDepth: 7, notchSlope: 60, notchBorder: 0,
   basePattern: true, lidPattern: true, clipPattern: false, lidBorder: 0,
   panelAnchor: true, holeStyle: 'square',
 };
@@ -275,7 +275,7 @@ const SHAPES = {
   square: {
     short: 'Square box',
     title: 'Box + flush lid, square windows',
-    note: 'The edge box with square windows instead of diamonds. Every opening is a plain square, so its top edge has to bridge its whole width — the one thing a 45&deg; diamond never asks a printer to do. That makes the opening the dial that matters, and it is the number to read back: 8&nbsp;mm is within what PLA will bridge at a 1.6&nbsp;mm wall, 12&nbsp;mm is where the middle starts to drop unsupported. The grid is fitted as whole cells with a member of the strut width against the frame on all four sides, so no window is cut in half and the lattice meets the base and the rim through its own horizontal members rather than through a bisected cell — which is why this pattern cannot hang off a band. Same lid, plug, nubs and finger dip as the edge box. Print the lid flipped, plate down. Downloads also land in <code>out/</code>.',
+    note: 'The edge box with square windows instead of diamonds. Every opening is a plain square, so its top edge has to bridge its whole width — the one thing a 45&deg; diamond never asks a printer to do. The opening is the dial that matters, and the built size is what prints: ask 8&nbsp;mm and get 7.5, ask 12 and get 10.4, because the span between the bands caps the square. <b>Vertical</b> and <b>horizontal</b> members are separate widths, so the pattern can be made to read taller or wider without touching the window. The grid is fitted as whole cells with a member against the frame on all four sides: no window is cut in half, the end members are the corner posts, and the lattice meets the base and the rim through its own rails. The finger dip follows the same rule — it <b>drops whole bays of windows</b> from the top row, its floor lands on the rail below and its flanks on upright centres, so nothing is left half cut or hanging over the opening. Same lid, plug and nubs as the edge box. Print the lid flipped, plate down. Downloads also land in <code>out/</code>.',
     defaults: SQUARE_DEFAULTS,
     fields: [
       { key: 'basePattern', label: 'Windows in the base', type: 'check' },
@@ -285,7 +285,8 @@ const SHAPES = {
       { key: 'depth', label: 'Depth (Y)', min: 20, max: 160, step: 1 },
       { key: 'height', label: 'Box height', min: 30, max: 160, step: 1 },
       { key: 'holeSize', label: 'Window (the bridge span)', min: 4, max: 22, step: 0.5 },
-      { key: 'strut', label: 'Member width', min: 1.5, max: 9, step: 0.25 },
+      { key: 'strutV', label: 'Vertical member (uprights)', min: 1.5, max: 9, step: 0.25 },
+      { key: 'strutH', label: 'Horizontal member (rails)', min: 1.5, max: 9, step: 0.25 },
       { key: 'wall', label: 'Wall', min: 1.2, max: 4, step: 0.2 },
       { key: 'base', label: 'Base', min: 1.2, max: 6, step: 0.2 },
       { key: 'bottomBand', label: 'Bottom band', min: 0, max: 30, step: 1 },
@@ -296,9 +297,8 @@ const SHAPES = {
       { key: 'lidGap', label: 'Plug clearance', min: 0.05, max: 1, step: 0.05 },
       { key: 'lidClear', label: 'Lid off the rim', min: 0, max: 1, step: 0.05 },
       { key: 'nubProud', label: 'Grip nubs', min: 0, max: 1.2, step: 0.05 },
-      { key: 'notchWidth', label: 'Dip width', min: 0, max: 60, step: 1 },
-      { key: 'notchDepth', label: 'Dip depth', min: 0, max: 20, step: 0.5 },
-      { key: 'notchSlope', label: 'Dip flank angle', min: 20, max: 85, step: 5 },
+      { key: 'notchWidth', label: 'Dip width (whole bays)', min: 0, max: 60, step: 1 },
+      { key: 'notchDepth', label: 'Dip depth (picks window rows)', min: 0, max: 30, step: 0.5 },
       { key: 'notchBorder', label: 'Dip border', min: 0, max: 12, step: 0.5 },
     ],
   },

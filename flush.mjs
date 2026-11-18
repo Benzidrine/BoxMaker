@@ -15,6 +15,11 @@ export const FLUSH_DEFAULTS = {
   base: 2,
   holeSize: 10, // diamond long diagonal, mm
   strut: 3, // material width between diamonds, mm
+  // The square style's two member directions can be dialled apart: uprights (the
+  // vertical bars, measured across) and rails (the horizontal bars, measured up
+  // the wall). 0 means "the same as strut", which is what the diamond styles use.
+  strutV: 0,
+  strutH: 0,
   cornerPost: 4, // solid width kept at each corner, mm
   bottomBand: 6,
   topBand: 3,
@@ -91,6 +96,8 @@ export const SQUARE_DEFAULTS = {
   base: 1.6,
   holeSize: 8,
   strut: 3,
+  strutV: 3,
+  strutH: 3,
   cornerPost: 0,
   bottomBand: 0,
   topBand: 2,
@@ -98,6 +105,11 @@ export const SQUARE_DEFAULTS = {
   edgePattern: true,
   edgeHalves: false,
   plugChamfer: 0.5,
+  // The dip drops whole bays of windows and its flanks sit on upright centres, so
+  // it needs no ring to keep the lattice off it — the boundary is already one of
+  // the pattern's own members.
+  notchWidth: 32,
+  notchBorder: 0,
   holeStyle: 'square',
 };
 
@@ -194,13 +206,17 @@ export function flushLayout(input = {}) {
   // the whole reason this style needs no end treatment — the joint is the
   // pattern's own material rather than a cell something has to bisect.
   const square = p.holeStyle === 'square';
+  // Uprights and rails follow `strut` unless they have been dialled apart.
+  const strutV = p.strutV > 0 ? p.strutV : p.strut;
+  const strutH = p.strutH > 0 ? p.strutH : p.strut;
   const squareGrids = square
     ? squareSpans({
       spanW: 2 * innerHalfW,
       spanD: 2 * innerHalfD,
       spanZ: zoneHeight,
       holeSize: p.holeSize,
-      strut: p.strut,
+      strutV,
+      strutH,
     })
     : null;
   const rowPitch = square ? squareGrids.vertical.pitch : zoneHeight / steps;
@@ -241,7 +257,7 @@ export function flushLayout(input = {}) {
     if (square) {
       // Same opening as the walls, so the panels read as the same material; the
       // member beside it refits to whatever the border leaves.
-      const span = squarePanelSpan(halfX, halfY, squareGrids.hole, p.strut);
+      const span = squarePanelSpan(halfX, halfY, squareGrids.hole, strutV, strutH);
       return {
         period: squareGrids.hole + span.sx, holeSize: squareGrids.hole,
         halfX, halfY, usable: span.usable, square: span,
@@ -295,19 +311,72 @@ export function flushLayout(input = {}) {
   // the lid plate's lip, which is the part there is nothing to grip.
   let notch = null;
   if (p.gripNotch) {
-    const depth = Math.max(0.5, Math.min(p.notchDepth, p.height - p.base - 2));
-    const halfWidth = Math.max(1, Math.min(p.notchWidth, 2 * (innerHalfW - cornerPost - 1))) / 2;
-    const slope = Math.max(20, Math.min(p.notchSlope, 85)); // flanks, degrees off the floor
-    const bottomHalf = Math.max(0, halfWidth - depth / Math.tan((slope * Math.PI) / 180));
-    notch = {
-      depth,
-      halfWidth,
-      bottomHalf,
-      slope,
-      border: Math.max(0, p.notchBorder),
-      floorZ: p.height - depth,
-      y: -halfD,
-    };
+    if (square) {
+      // The square grid takes a different dip: whole bays of windows, dropped from
+      // the top row down. Its floor lands on the rail below the row and its flanks
+      // land on upright centres, so every window it covers goes whole — nothing is
+      // half cut and no upright is left standing over the opening. A sloped flank
+      // through a rectilinear grid does both of those things, which is what made
+      // the hexagonal dip read as damage here.
+      const S = squareGrids;
+      const maxHalf = innerHalfW - S.width.member; // keep the corner member whole
+      // The flank has to bisect an upright, not sit between two of them: then
+      // every window the dip covers is whole and every window outside it is whole
+      // too. Candidate flanks are therefore the upright centres, and the dip takes
+      // whichever is nearest the width asked for. Deriving the bay count from that
+      // keeps it right whether the grid has an odd or an even number of columns —
+      // an even count is centred on a member, so an odd number of bays would cut
+      // the two windows beside the middle in half.
+      const x0w = -innerHalfW + S.width.member + S.hole / 2;
+      const windowAt = Array.from({ length: S.width.n }, (_, c) =>
+        Math.abs(x0w + c * S.width.pitch));
+      const flankAt = [...windowAt.map((x) => x + S.width.pitch / 2),
+        innerHalfW - S.width.member / 2];
+      const wantHalf = Math.max(0, p.notchWidth) / 2;
+      const options = flankAt
+        .filter((f) => f <= maxHalf)
+        .map((f) => ({ f, bays: windowAt.filter((x) => x < f).length }))
+        .filter((o) => o.bays >= 1);
+      const pick = options.length
+        ? options.reduce((a, b) => (Math.abs(b.f - wantHalf) < Math.abs(a.f - wantHalf) ? b : a))
+        : { f: S.width.pitch / 2, bays: 1 };
+      const halfWidth = pick.f;
+      const bays = pick.bays;
+      // How many window rows to drop: the dial picks the nearest one that leaves a
+      // row above the floor, and the floor is always the bottom of a window row.
+      const railH = S.vertical.member;
+      const want = Math.max(0, p.notchDepth - p.topBand - railH);
+      let dropRows = Math.max(1, Math.round(want / (S.hole + railH)));
+      dropRows = Math.min(dropRows, Math.max(1, S.vertical.n - 1));
+      const floorZ = firstRowZ + (S.vertical.n - dropRows) * S.vertical.pitch - S.hole / 2;
+      notch = {
+        shape: 'rect',
+        depth: p.height - floorZ,
+        halfWidth,
+        bottomHalf: halfWidth,
+        slope: 90,
+        bays,
+        rows: dropRows,
+        border: Math.max(0, p.notchBorder),
+        floorZ,
+        y: -halfD,
+      };
+    } else {
+      const depth = Math.max(0.5, Math.min(p.notchDepth, p.height - p.base - 2));
+      const halfWidth = Math.max(1, Math.min(p.notchWidth, 2 * (innerHalfW - cornerPost - 1))) / 2;
+      const slope = Math.max(20, Math.min(p.notchSlope, 85)); // flanks, degrees off the floor
+      const bottomHalf = Math.max(0, halfWidth - depth / Math.tan((slope * Math.PI) / 180));
+      notch = {
+        shape: 'hex',
+        depth,
+        halfWidth,
+        bottomHalf,
+        slope,
+        border: Math.max(0, p.notchBorder),
+        floorZ: p.height - depth,
+        y: -halfD,
+      };
+    }
   }
 
   // The closing diamonds of the staggered rows, as the frame will actually cut

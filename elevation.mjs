@@ -4,6 +4,9 @@ import { deflateSync } from 'node:zlib';
 const file = process.argv.slice(2).find((a) => !a.startsWith('--'))
   || 'edge-anchor-80x80-h60-hole11-box.stl';
 const side = process.argv.includes('--side');
+// The finger dip lives on the -Y wall, so the near-wall pick has to be able to
+// look at the low side of the axis as well as the high one.
+const back = process.argv.includes('--back');
 const buf = readFileSync(file);
 const tris = buf.readUInt32LE(80);
 const tri = [];
@@ -26,8 +29,11 @@ const maxX = Math.max(...all.map((p) => p[horiz]));
 const minZ = Math.min(...all.map((p) => p[2]));
 const maxZ = Math.max(...all.map((p) => p[2]));
 // The near wall only: the outermost 1 mm of the wall that faces us.
-const outerAt = Math.max(...all.map((p) => p[across]));
-const yNear = outerAt - 1.0;
+const outerAt = back
+  ? Math.min(...all.map((p) => p[across]))
+  : Math.max(...all.map((p) => p[across]));
+const yNear = back ? outerAt + 1.0 : outerAt - 1.0;
+const nearWall = (v) => (back ? v[across] < yNear : v[across] > yNear);
 
 const S = Number((process.argv.find((a) => a.startsWith('--scale=')) || '').slice(8)) || 8;
 const pad = 20;
@@ -54,7 +60,7 @@ const inside = (ax, az, bx, bz, cx, cz) => {
 const toPx = (x, z) => [pad + (x - minXv) * S, pad + (z - minZv) * S];
 let drawn = 0;
 for (const p of tri) {
-  if (!p.every((v) => v[across] > yNear)) continue;
+  if (!p.every(nearWall)) continue;
   drawn++;
   const [ax, az] = toPx(p[0][horiz], p[0][2]);
   const [bx, bz] = toPx(p[1][horiz], p[1][2]);

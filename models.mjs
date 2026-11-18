@@ -98,9 +98,11 @@ export async function makeModel(shape, params) {
             + `${S.depth.n} x ${S.vertical.n} on the side, no part cells`],
           ['Hole pattern', panels.length ? panels.join(' + ') : 'walls only'],
           ['Grip nubs', L.nubProud > 0 ? `${f1(L.nubProud)} mm, four of them` : 'none'],
+          // The square dip is grid-aligned: it drops whole windows, so report what
+          // it took rather than a width and a depth it may not have honoured.
           ['Finger dip', L.notch
-            ? `${f1(2 * L.notch.halfWidth)} wide, ${f1(L.notch.depth)} deep, flat bottom`
-              + `, ${f1(L.notch.border)} ring in the front rim`
+            ? `${L.notch.bays} bays of the top row (${f1(2 * L.notch.halfWidth)} wide), `
+              + `${f1(L.notch.depth)} deep, floor on a rail`
             : 'none'],
           ['Material', `${f1(stats.grams)} g PLA`],
         ],
