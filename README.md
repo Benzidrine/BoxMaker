@@ -294,26 +294,21 @@ box (79.7 g down to 71.7 g), and the pattern looks finished rather than stopping
 short. Set `edgeHalves: false` (or untick "Half holes at the edges") to get the
 old geometry back exactly.
 
-The walls are closed top and bottom by a border of one member. A diamond grid
-laid at a fixed pitch never fills the zone — the leftover has to go somewhere —
-and putting it at the ends is what makes the wall look unfinished: the last row
-gets chopped wherever the pitch happens to land, and if the openings are cut
-flush to the bands the struts end against a thin edge and read as though they
-stop in mid-air. So the border is one member thick, `2 * pitch - hole`, and both
-cut planes land exactly on a cell centre, so every end opening is a clean half
-diamond whose flat side runs along the border.
+The walls carry half diamonds top and bottom. A row is centred on each band face,
+so the band cuts it in half and the wall reads as a diamond grid clipped by the
+frame. The part that matters is what happens next: the full rows start a whole
+pitch inside the bands, so their openings never reach those faces. Let them reach
+and the halves' mouths merge with them into one continuous slot, which leaves the
+band with nothing to hold — the lattice then hangs off the two corner posts, and
+no border or thicker band fixes it, because the material is missing rather than
+badly proportioned. Measured on the band lines: 30-31% of the line is material,
+which is the member between each pair of halves; with the mouths merged it is 0%.
 
-The border is the *total* solid at each end, so the band already there counts
-towards it rather than being added to — adding them gave a rim strip 1.5x the
-diagonals, which is the uneven look the bands caused in the first place. And the
-vertical pitch takes up the remainder the way the horizontal period does, which
-is what lets both planes land on a centre. It costs a little isotropy: the pitch
-moves by 2-3% to fill the height, so the member between rows is 3.8 mm where the
-horizontal member is 4.2 mm at the defaults (and 3.4 against 2.8 at strut 2,
-where the pitch has to stretch). A grid fitted to a fixed height cannot have both
-— the choice here is clean ends over identical members.
+Because the band supplies the half and the rows are held clear, the border needs
+no extra thickness of its own — the 2 mm rim band and the 1.6 mm base are what you
+asked for, and the half diamond is cut into them.
 
-The 80x80x60 edge pair is 37.4 g (25.6 box + 11.7 lid) on this layout.
+The 80x80x60 edge pair is 35.8 g (24.0 box + 11.7 lid) on this layout.
 
 The corner posts are the largest solid left, and narrowing them does not trade
 linearly. Every wall is sized to a whole number of diamonds, so between 7 mm and
