@@ -89,10 +89,10 @@ async function verifyBox(params, name) {
     check('corner posts stay solid beside the halves',
       postsSolid === postsWanted, `${postsSolid}/${postsWanted}`);
 
-    // The rows end with a tip on each band face, so material is continuous along
-    // both bands and the lattice is welded to them. Openings lying flush against a
-    // band instead leave it joined only where a diagonal crosses — measured 0%
-    // material along the line, which is the "hangs off the corner posts" fault.
+    // Each band carries half diamonds, so the mouths are what occupies most of the
+    // band line and the *members between them* are the material. A floor of 20% is
+    // the test that those members exist: at 0% the halves have merged into one slot
+    // and the band is joined to the lattice only at the corner posts.
     const innerW = L.alongWidth.zoneHalf - 0.3;
     const innerD = L.alongDepth.zoneHalf - 0.3;
     const lineSolid = (n, at) => {
@@ -108,8 +108,8 @@ async function verifyBox(params, name) {
     const rimSide = lineSolid(240, (t) => [L.halfW, -innerD + 2 * innerD * t, L.zoneTop - 0.2]);
     const baseSide = lineSolid(240, (t) => [L.halfW, -innerD + 2 * innerD * t, L.zoneBottom + 0.2]);
     const worst = Math.min(rimFront, baseFront, rimSide, baseSide);
-    check('the lattice is joined to both bands, not just the posts',
-      worst > 0.9, `${(worst * 100).toFixed(0)}% material along the band lines`);
+    check('members between the half diamonds reach both bands',
+      worst > 0.2, `${(worst * 100).toFixed(0)}% material along the band lines`);
     let bandsSolid = 0;
     for (const zBand of [L.zoneBottom - 1, L.zoneTop + 1]) {
       if (probe(box.manifold, 0, L.halfD, zBand, 0.4) > 0) bandsSolid++;

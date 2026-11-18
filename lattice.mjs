@@ -153,11 +153,16 @@ export function wallHoles(Manifold, L) {
       const z = L.firstRowZ + row * L.rowPitch;
       sides.push(prismSide.translate(L.halfW, u, z), prismSide.translate(L.halfW, -u, z));
     }
-    // Nothing is pushed against the bands. A cutter centred on a band face puts a
-    // cell centre there, and because the diamond is taller than the row pitch the
-    // neighbouring openings then overlap on that line and merge into a continuous
-    // slot — zero material along the whole rim, which leaves the lattice joined to
-    // the corner posts and to nothing else.
+
+    // A row centred on each band face, so the band cuts it into a half diamond top
+    // and bottom. The full rows are held a whole pitch clear of the bands, so their
+    // openings do not reach those faces — if they did, they would fill the gaps
+    // between the halves and the band would carry no material at all.
+    for (const z of [L.zoneBottom, L.zoneTop]) {
+      const parity = z === L.zoneBottom ? 1 : L.rows % 2;
+      for (const x of L.alongWidth.offsets(parity)) front.push(prismFront.translate(x, L.halfD, z));
+      for (const y of L.alongDepth.offsets(parity)) sides.push(prismSide.translate(L.halfW, y, z));
+    }
   }
 
   const frontSet = Manifold.union(front);

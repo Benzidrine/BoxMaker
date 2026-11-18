@@ -70,14 +70,13 @@ export function boxLayout(input = {}) {
   if (!(zoneHeight > p.holeSize)) {
     throw new Error('No room for holes — reduce the bands or raise the box.');
   }
-  // Tip to band: the first row's lower tip sits on the base band face and the last
-  // row's upper tip on the rim band face, so material is continuous along both and
-  // the lattice is welded to them. Centring the stack between the bands instead
-  // leaves both joined only where a diagonal happens to cross.
-  const gaps = Math.max(0, Math.round((zoneHeight - p.holeSize) / idealPitch));
-  const rows = gaps + 1;
-  const rowPitch = gaps > 0 ? (zoneHeight - p.holeSize) / gaps : idealPitch;
-  const firstRowZ = zoneBottom + p.holeSize / 2;
+  // Half diamonds at the base and the rim: a row centred on each band face is cut
+  // by it into a half diamond, and the full rows start a whole pitch inside so
+  // their openings do not reach the bands and fill the gaps between the halves.
+  const steps = Math.max(2, Math.round(zoneHeight / idealPitch) + 1);
+  const rowPitch = zoneHeight / steps;
+  const rows = steps - 1;
+  const firstRowZ = zoneBottom + rowPitch;
 
   const pinR = p.pinDiameter / 2;
   const hingeSpan = Math.max(14, Math.min(p.hingeSpan, p.width - 10));

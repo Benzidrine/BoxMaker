@@ -100,9 +100,9 @@ export async function makeModel(shape, params) {
         ...(Math.abs(L.wallHoleSize - L.holeSize) > 0.05
           ? [['Wall diamond', `${f1(L.wallHoleSize)} mm, to hold the ${f1(L.strut)} mm strut`]]
           : []),
-        // The rows run tip to band, so material is continuous along both bands and
-        // the lattice is welded to them as well as to the corner posts.
-        ['Wall rows', `${L.rows} rows, tip to band at both ends`],
+        // Half diamonds at the base and the rim, cut by the bands themselves, with
+        // a full-width member between each pair so the bands have something to hold.
+        ['Wall rows', `${L.rows} rows between half diamonds at both bands`],
         ['Grip nubs', L.nubProud > 0 ? `${f1(L.nubProud)} mm, four of them` : 'none'],
         ['Finger dip', L.notch
           ? `${f1(2 * L.notch.halfWidth)} wide, ${f1(L.notch.depth)} deep, flat bottom`

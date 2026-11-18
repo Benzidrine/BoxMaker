@@ -148,18 +148,18 @@ export function flushLayout(input = {}) {
   // those mouths into points and makes the rim strip 1.5x thicker, which reads as
   // the rims having closed over the pattern.
   //
-  // Tip to band: the first row's lower tip sits on the base band face and the last
-  // row's upper tip on the rim band face, so the material is continuous along both
-  // and the lattice is welded to the base and the rim as well as to the posts.
-  // A cell centre on a band face does the opposite — the diamond is taller than
-  // the row pitch, so neighbouring openings overlap on that line and merge into a
-  // slot with *no* material along it.
-  const span = zoneHeight - wallHoleSize;
-  const gaps = Math.max(0, Math.round(span / idealPitch));
-  const rows = gaps + 1;
-  const rowPitch = gaps > 0 ? span / gaps : idealPitch;
-  const firstRowZ = zoneBottom + wallHoleSize / 2;
-  const innerTop = firstRowZ + gaps * rowPitch;
+  // Half diamonds at the top and bottom, held off the bands. A row centred on each
+  // band face is cut by it into a half diamond, and the full rows start a whole
+  // pitch inside so their openings never reach those faces. That leaves a member
+  // between each pair of halves where the band has real width to hold on to.
+  // Let the full rows reach the band as well and the halves' mouths merge into one
+  // slot with no material along the band at all — the lattice then hangs off the
+  // posts, which is what a border or a pad was trying to paper over.
+  const steps = Math.max(2, Math.round(zoneHeight / idealPitch) + 1);
+  const rowPitch = zoneHeight / steps;
+  const rows = steps - 1;
+  const firstRowZ = zoneBottom + rowPitch;
+  const innerTop = firstRowZ + (rows - 1) * rowPitch;
   const wallEnd = 0;
   const topCut = 0;
   // Panels share the wall lattice's scale, so base and lid read as the same
