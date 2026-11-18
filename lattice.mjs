@@ -1,0 +1,344 @@
+// Diamond-lattice geometry shared by the box styles: one wall's column layout,
+// the four walls of a box shell, and a horizontal panel such as a base or lid.
+
+/**
+ * One wall's worth of columns: a whole number of diamonds, with any width left
+ * over split between wider struts and smaller margins so the pattern sits close
+ * to the corners. Even rows carry the full count, staggered rows one fewer, and
+ * both are symmetric about the wall's centre.
+ *
+ * With `clip` the grid is laid out at the requested spacing instead of being
+ * fitted: the frame cuts wherever the diamonds happen to fall, so the ends show
+ * the fragment of a diamond rather than a solid rib sized to make the pattern
+ * fit. Even rows then carry one more diamond than fits, which is what puts a cut
+ * cell against the frame.
+ */
+export function faceLayout(innerHalf, { holeSize, strut, cornerPost, which = 'front', clip = false }) {
+  const periodTarget = holeSize + strut * Math.SQRT2;
+  const zoneHalf = innerHalf - cornerPost;
+  const zoneWidth = 2 * zoneHalf;
+  if (clip) {
+    // Anchored to the frame: a whole number of cells across the zone means the
+    // outermost cell centre lands exactly on the trim plane, so the frame cuts
+    // that cell in half and every strut runs into the corner post. Fitting the
+    // tips to the plane instead makes the plane slice through struts, which
+    // leaves 3 mm stubs standing off the post — the chewed corner.
+    const columns = Math.max(2, Math.round(zoneWidth / periodTarget) + 1);
+    const period = zoneWidth / (columns - 1);
+    // The diamond takes up whatever the count leaves, so the strut stays the
+    // width that was asked for rather than going fat or slivery.
+    const fitted = Math.max(2, Math.min(period - 1, period - strut * Math.SQRT2));
+    const offsets = (row) => {
+      const n = row % 2 === 1 ? Math.max(1, columns - 1) : columns;
+      return Array.from({ length: n }, (_, i) => (i - (n - 1) / 2) * period);
+    };
+    return { zoneHalf, columns, period, holeSize: fitted, offsets };
+  }
+  // Two counts are candidates: the one that fits with the requested strut and
+  // leaves a margin (left over split between the struts and the two ends), and
+  // the one that adds a column and lets the frame trim the end cells. Take
+  // whichever lands the spacing nearer the requested strut — flooring alone can
+  // cost a whole column and leave the rest of the wall much thicker than asked.
+  const fits = Math.floor((zoneWidth - holeSize) / periodTarget) + 1;
+  const spare = fits + 1;
+  const slackOf = (n) => Math.max(0, zoneWidth - ((n - 1) * periodTarget + holeSize));
+  const periodOf = (n) => (n > 1 ? periodTarget + slackOf(n) / (n - 1) / 2 : periodTarget);
+  // The extra column is only worth taking if the frame trims its end cells to a
+  // real mouth rather than a nick, so anything that hangs more than half a hole
+  // off the zone is refused.
+  const overflowOf = (n) => Math.max(0, ((n - 1) * periodTarget + holeSize - zoneWidth) / 2);
+  const spareIsClean = overflowOf(spare) <= holeSize / 2 - 1;
+  const columns = !spareIsClean
+    ? Math.max(1, fits)
+    : Math.max(1, Math.abs(periodOf(spare) - periodTarget) < Math.abs(periodOf(fits) - periodTarget)
+      ? spare : fits);
+  if (columns < 1) {
+    throw new Error(
+      `The ${which} walls are too narrow for ${holeSize} mm holes — `
+      + 'shrink the corner posts or the holes.',
+    );
+  }
+  const span = (columns - 1) * periodTarget + holeSize;
+  const slack = Math.max(0, zoneWidth - span);
+  const period = columns > 1 ? periodTarget + slack / (columns - 1) / 2 : periodTarget;
+  const offsets = (row) => {
+    const n = row % 2 === 1 ? Math.max(1, columns - 1) : columns;
+    return Array.from({ length: n }, (_, i) => (i - (n - 1) / 2) * period);
+  };
+  return { zoneHalf, columns, period, holeSize, offsets };
+}
+
+/**
+ * Where a staggered row carries one diamond fewer than the rows either side of
+ * it, its ends stop a full period short of the pattern's edge and leave a solid
+ * patch against the corner post. These are the u positions of the diamond that
+ * would carry the lattice on to the edge; clipped to the edge it comes out as a
+ * half diamond, which drops that patch and finishes the pattern against the
+ * post instead of stopping dead beside it.
+ *
+ * Where the frame trims the lattice, that closing diamond can end up grazing the
+ * cut plane instead of crossing it — a nick with no material round it rather than
+ * a half diamond. `dropGrazing` leaves those out, so the row simply stops short.
+ */
+export function halfDiamondRows(fl, rows, { clip = null, holeSize = 0, dropGrazing = true } = {}) {
+  const out = [];
+  const plane = clip ?? fl.zoneHalf;
+  const hole = holeSize || fl.holeSize;
+  for (let r = 0; r < rows; r++) {
+    if (fl.offsets(r).length >= fl.columns) continue;
+    const u = (fl.columns / 2) * fl.period;
+    if (dropGrazing) {
+      // How wide a mouth the closer opens at the clip plane. Below a couple of
+      // millimetres it is a slit through the wall beside the post, not a half
+      // diamond, so the row simply stops short there instead.
+      const mouth = 2 * (hole / 2 - Math.abs(u - plane));
+      if (mouth < 2) continue;
+    }
+    out.push({ row: r, u });
+  }
+  return out;
+}
+
+/** How many half diamonds the edge treatment cuts across all four walls. */
+export function wallHalfCount(L) {
+  if (!L.edgeHalves) return 0;
+  const perWall = (fl, closers) =>
+    2 * closers.length
+    + fl.offsets(1).length + fl.offsets(L.rows % 2).length;
+  const cw = L.closersW ?? halfDiamondRows(L.alongWidth, L.rows);
+  const cd = L.closersD ?? halfDiamondRows(L.alongDepth, L.rows);
+  return 2 * (perWall(L.alongWidth, cw) + perWall(L.alongDepth, cd));
+}
+
+/**
+ * The finger dip's solid: the lower half of a hexagon — flat floor, straight
+ * flanks — extruded through a wall. `inflate` offsets the profile outward, which
+ * is how the ring of wall kept round the dip is built; `side` picks the Y wall,
+ * +1 being the one the lattice cutters are built on.
+ */
+export function notchSolid(Manifold, L, { inflate = 0, side = -1 } = {}) {
+  const { bottomHalf, halfWidth, depth, floorZ } = L.notch;
+  const b = bottomHalf + inflate;
+  const t = halfWidth + inflate;
+  const d = depth + inflate;
+  const through = L.wall + 8;
+  return Manifold.extrude([[-b, -inflate], [b, -inflate], [t, d], [-t, d]], through)
+    .rotate(90, 0, 0) // profile's y becomes +Z, the extrusion runs down -Y
+    .translate(0, side * L.halfD + through / 2, floorZ);
+}
+
+/** Diamond cutters for all four walls as one solid, unclipped in z. */
+export function wallHoles(Manifold, L) {
+  // The wall layout may have had to flex its diamond to hold the strut width, so
+  // the cutters follow the layout rather than the requested hole size.
+  const side = (L.wallHoleSize ?? L.holeSize) / Math.SQRT2;
+  const prismFront = Manifold.cube([side, L.wall + 4, side], true).rotate(0, 45, 0);
+  const prismSide = Manifold.cube([L.wall + 4, side, side], true).rotate(45, 0, 0);
+
+  const front = [];
+  const sides = [];
+  for (let r = 0; r < L.rows; r++) {
+    const z = L.firstRowZ + r * L.rowPitch;
+    for (const x of L.alongWidth.offsets(r)) front.push(prismFront.translate(x, L.halfD, z));
+    for (const y of L.alongDepth.offsets(r)) sides.push(prismSide.translate(L.halfW, y, z));
+  }
+  if (L.edgeHalves) {
+    const closersW = L.closersW ?? halfDiamondRows(L.alongWidth, L.rows);
+    const closersD = L.closersD ?? halfDiamondRows(L.alongDepth, L.rows);
+    for (const { row, u } of closersW) {
+      const z = L.firstRowZ + row * L.rowPitch;
+      front.push(prismFront.translate(u, L.halfD, z), prismFront.translate(-u, L.halfD, z));
+    }
+    for (const { row, u } of closersD) {
+      const z = L.firstRowZ + row * L.rowPitch;
+      sides.push(prismSide.translate(L.halfW, u, z), prismSide.translate(L.halfW, -u, z));
+    }
+    // Nothing is pushed against the bands. A cutter centred on a band face puts a
+    // cell centre there, and because the diamond is taller than the row pitch the
+    // neighbouring openings then overlap on that line and merge into a continuous
+    // slot — zero material along the whole rim, which leaves the lattice joined to
+    // the corner posts and to nothing else.
+  }
+
+  const frontSet = Manifold.union(front);
+  const sideSet = Manifold.union(sides);
+
+  let frontClipped = frontSet;
+  let sideClipped = sideSet;
+  if (L.edgeHalves) {
+    // A half diamond reaches past the end of the lattice, so clip each wall pair
+    // sideways before it is copied round: the corner posts stay solid. The clip
+    // can be narrower than the zone the grid was laid out to, which is how the
+    // edge style trims the end diamonds to a straight cut.
+    const clipW = L.wallClipW ?? L.alongWidth.zoneHalf;
+    const clipD = L.wallClipD ?? L.alongDepth.zoneHalf;
+    const zSpan = 4 * L.height + 10;
+    const clipFront = Manifold.cube(
+      [2 * clipW + 0.1, 2 * (L.halfD + L.wall + 10), zSpan], true,
+    ).translate(0, 0, L.height / 2);
+    const clipSide = Manifold.cube(
+      [2 * (L.halfW + L.wall + 10), 2 * clipD + 0.1, zSpan], true,
+    ).translate(0, 0, L.height / 2);
+    frontClipped = frontSet.intersect(clipFront);
+    sideClipped = sideSet.intersect(clipSide);
+  }
+
+  // A finger dip needs a ring of solid wall round it, so the lattice runs out
+  // into the ring rather than into the dip itself. Suppress the cutters inside
+  // the ring on one wall only: they are built at +Y and the suppressed copy is
+  // the one rotated onto -Y, where the dip is cut.
+  let frontDipSide = frontClipped;
+  if (L.notch && L.notch.border > 0) {
+    frontDipSide = frontClipped.subtract(
+      notchSolid(Manifold, L, { inflate: L.notch.border, side: 1 }),
+    );
+  }
+
+  return Manifold.union([
+    frontClipped,
+    frontDipSide.rotate(0, 0, 180),
+    sideClipped,
+    sideClipped.rotate(0, 0, 180),
+  ]);
+}
+
+/**
+ * Diamond cutters for a horizontal panel, centred and inset from the outer
+ * edges by the caller's halfX/halfY. Columns run along x at `period`, rows
+ * along y at half that, which is what makes the struts continuous diagonals.
+ */
+export function plateCounts({ holeSize, period, halfX, halfY, anchor = false }) {
+  if (anchor) {
+    // Anchored: a node sits on each border, so the panel is a whole number of
+    // cells wide and the frame cuts the edge cells into halves and the corner
+    // cells into quarters. The spacing is whatever the nearest count needs — but
+    // never tighter than the pattern's own, or the struts thin below the width
+    // that was asked for and the webs shrink to slivers.
+    let columns = Math.max(2, Math.round((2 * halfX) / period) + 1);
+    let p = (2 * halfX) / (columns - 1);
+    while (p < period - 1e-9 && columns > 2) {
+      columns -= 1;
+      p = (2 * halfX) / (columns - 1);
+    }
+    const pitchY = p / 2;
+    const rows = Math.max(1, Math.round((2 * halfY) / pitchY) + 1);
+    let count = 0;
+    for (let r = 0; r < rows; r++) count += r % 2 === 1 ? Math.max(1, columns - 1) : columns;
+    return { columns, rows, count, pitchY, period: p };
+  }
+  const columns = Math.max(1, Math.floor((2 * halfX - holeSize) / period) + 1);
+  const pitchY = period / 2;
+  const rows = Math.max(1, Math.floor((2 * halfY - holeSize) / pitchY) + 1);
+  let count = 0;
+  for (let r = 0; r < rows; r++) count += r % 2 === 1 ? Math.max(1, columns - 1) : columns;
+  return { columns, rows, count, pitchY };
+}
+
+export function plateHoles(
+  Manifold,
+  { holeSize, period: periodIn, halfX, halfY, z0, z1, edgeHalves = false, anchor = false },
+) {
+  const side = holeSize / Math.SQRT2;
+  const prism = Manifold.cube([side, side, z1 - z0 + 4], true).rotate(0, 0, 45);
+  const { columns, rows, pitchY, period: anchored } = plateCounts({
+    holeSize, period: periodIn, halfX, halfY, anchor,
+  });
+  const period = anchored ?? periodIn;
+  const zc = (z0 + z1) / 2;
+  const atLevel = (parity) => (parity === 1 ? Math.max(1, columns - 1) : columns);
+
+  if (anchor) {
+    // Every row runs border to border and the stagger fills the gaps at the
+    // ends, so nothing needs to be bolted on: clip the lot and the borders
+    // themselves cut the halves and the quarters.
+    const cutters = [];
+    for (let r = 0; r < rows; r++) {
+      const n = atLevel(r % 2);
+      const y = -halfY + r * pitchY;
+      const x0 = r % 2 === 1 ? -halfX + period / 2 : -halfX;
+      for (let i = 0; i < n; i++) cutters.push(prism.translate(x0 + i * period, y, zc));
+    }
+    const clip = Manifold.cube([2 * halfX + 0.1, 2 * halfY + 0.1, z1 - z0 + 20], true)
+      .translate(0, 0, zc);
+    return Manifold.union(cutters).intersect(clip);
+  }
+
+  const cutters = [];
+  let halved = false;
+  for (let r = 0; r < rows; r++) {
+    const n = r % 2 === 1 ? Math.max(1, columns - 1) : columns;
+    const y = rows > 1 ? (r - (rows - 1) / 2) * pitchY : 0;
+    for (let i = 0; i < n; i++) {
+      cutters.push(prism.translate((i - (n - 1) / 2) * period, y, zc));
+    }
+    if (edgeHalves && n < columns) {
+      halved = true;
+      const u = (columns / 2) * period;
+      cutters.push(prism.translate(u, y, zc), prism.translate(-u, y, zc));
+    }
+  }
+  if (edgeHalves) {
+    // The rows stop short of the other two borders, where the pattern's outer
+    // row only reaches the border at its points. Close them the same way the
+    // walls close against the bands: the row that would continue the lattice,
+    // on the opposite stagger, clipped at the border.
+    for (const [sign, parity] of [[-1, 1], [1, rows % 2]]) {
+      const n = atLevel(parity);
+      const y = sign * halfY;
+      halved = true;
+      for (let i = 0; i < n; i++) {
+        cutters.push(prism.translate((i - (n - 1) / 2) * period, y, zc));
+      }
+    }
+    // Those two treatments do not meet: the x closers sit on the staggered rows,
+    // and the border rows stop half a period short of them, so each corner of a
+    // panel is left as a solid patch however small the struts get. Carry the
+    // lattice one cell further out along the diagonal, to the closers' own u, and
+    // the clip turns it into a quarter diamond at every corner.
+    if (columns > 1) {
+      const u = (columns / 2) * period;
+      for (const sy of [-1, 1]) {
+        for (const sx of [-1, 1]) cutters.push(prism.translate(sx * u, sy * halfY, zc));
+      }
+    }
+  }
+
+  const holes = Manifold.union(cutters);
+  if (!halved) return holes;
+  // A half diamond must not eat into the solid border that carries the panel's
+  // edge, so clip the cutters to the zone on all four sides.
+  const clip = Manifold.cube([2 * halfX + 0.1, 2 * halfY + 0.1, z1 - z0 + 20], true).translate(0, 0, zc);
+  return holes.intersect(clip);
+}
+
+/** How many part-diamonds the edge treatment cuts on one panel. */
+export function plateHalfCount({ holeSize, period, halfX, halfY, anchor = false }) {
+  const { columns, rows, pitchY, period: p } = plateCounts({
+    holeSize, period, halfX, halfY, anchor,
+  });
+  if (anchor) {
+    // Count the cells that sit on a border, whichever border it is.
+    let n = 0;
+    for (let r = 0; r < rows; r++) {
+      const count = r % 2 === 1 ? Math.max(1, columns - 1) : columns;
+      const y = -halfY + r * pitchY;
+      const x0 = r % 2 === 1 ? -halfX + p / 2 : -halfX;
+      for (let i = 0; i < count; i++) {
+        const x = x0 + i * p;
+        if (Math.abs(Math.abs(x) - halfX) < 1e-6 || Math.abs(Math.abs(y) - halfY) < 1e-6) n++;
+      }
+    }
+    return n;
+  }
+  const atLevel = (parity) => (parity === 1 ? Math.max(1, columns - 1) : columns);
+  let n = atLevel(1) + atLevel(rows % 2);
+  if (columns > 1) n += 2 * Math.floor(rows / 2) + 4; // closers, and a quarter each corner
+  return n;
+}
+
+/** Count the diamonds a wall pair or panel will end up with. */
+export function countColumns(fl, rows) {
+  let n = 0;
+  for (let r = 0; r < rows; r++) n += fl.offsets(r).length;
+  return n;
+}

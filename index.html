@@ -1,0 +1,617 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Part generator</title>
+<style>
+  :root {
+    --ink: #1f2b2e;
+    --muted: #61777c;
+    --line: #d6dfe1;
+    --accent: #3f7d86;
+    --bg: #eef2f3;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    height: 100vh;
+    display: grid;
+    grid-template-columns: 348px 1fr;
+    font: 14px/1.45 ui-sans-serif, system-ui, "Segoe UI", Roboto, sans-serif;
+    color: var(--ink);
+    background: var(--bg);
+  }
+  aside {
+    padding: 20px 20px 28px;
+    background: #fff;
+    border-right: 1px solid var(--line);
+    overflow-y: auto;
+  }
+  h1 { font-size: 16px; margin: 0 0 12px; letter-spacing: -0.01em; }
+  .shapes { display: flex; gap: 6px; margin-bottom: 16px; }
+  .shapes button {
+    flex: 1; padding: 7px 8px; font: inherit; font-size: 12.5px; cursor: pointer;
+    background: #f6f9f9; border: 1px solid var(--line); border-radius: 7px; color: #4b6167;
+  }
+  .shapes button.active { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+  .field { margin-bottom: 12px; }
+  .field-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+  .field label { font-size: 12.5px; color: #3c4f53; }
+  .field input[type=number] {
+    width: 68px; padding: 3px 6px; text-align: right; font: inherit; font-size: 12.5px;
+    border: 1px solid var(--line); border-radius: 5px; color: var(--ink); background: #fbfcfc;
+  }
+  .field input[type=number]:focus { outline: 2px solid #bfd6da; border-color: var(--accent); }
+  input[type=range] { width: 100%; margin: 5px 0 0; accent-color: var(--accent); }
+  .field.check {
+    display: flex; align-items: center; gap: 8px;
+    font-size: 12.5px; color: #3c4f53; cursor: pointer; margin-bottom: 10px;
+  }
+  .field.check input { accent-color: var(--accent); width: 15px; height: 15px; }
+  .unit { color: var(--muted); font-size: 11px; }
+  hr { border: 0; border-top: 1px solid var(--line); margin: 18px 0; }
+  .stats { display: grid; grid-template-columns: auto 1fr; gap: 5px 12px; font-size: 12.5px; }
+  .stats dt { color: var(--muted); }
+  .stats dd { margin: 0; font-variant-numeric: tabular-nums; }
+  .actions { display: grid; gap: 7px; margin-top: 16px; }
+  a.dl, button {
+    padding: 9px 12px; border-radius: 7px; font: inherit; font-size: 13px;
+    text-align: center; text-decoration: none; cursor: pointer; border: 1px solid transparent;
+  }
+  a.dl { background: var(--accent); color: #fff; font-weight: 600; display: block; }
+  a.dl:hover { background: #356a72; }
+  a.dl.secondary { background: #fff; color: var(--accent); border-color: var(--accent); font-weight: 600; }
+  a.dl.secondary:hover { background: #f2f8f9; }
+  button { background: #fff; border-color: var(--line); color: #43585d; }
+  button:hover { background: #f5f8f8; }
+  .note { color: var(--muted); font-size: 11.5px; margin-top: 12px; line-height: 1.5; }
+  .err { color: #a63c2c; font-size: 12.5px; margin-top: 10px; display: none; }
+  main { position: relative; }
+  #viewer { position: absolute; inset: 0; background: radial-gradient(120% 90% at 50% 20%, #fbfdfd 0%, #e6edef 60%, #dde5e7 100%); }
+  #viewer canvas { display: block; }
+  .badge {
+    position: absolute; left: 18px; bottom: 16px; font-size: 12px; color: var(--muted);
+    background: rgba(255,255,255,.82); border: 1px solid var(--line); border-radius: 7px;
+    padding: 7px 11px; backdrop-filter: blur(4px);
+  }
+  .badge b { color: var(--ink); font-variant-numeric: tabular-nums; }
+  .views { position: absolute; right: 18px; top: 16px; display: flex; gap: 6px; }
+  .views button { padding: 6px 11px; font-size: 12px; background: rgba(255,255,255,.86); }
+  .fallback { position: absolute; inset: 0; display: grid; place-items: center; text-align: center; color: var(--muted); padding: 40px; }
+</style>
+</head>
+<body>
+<aside>
+  <h1 id="title">Cup holder</h1>
+  <div class="shapes" id="shapes"></div>
+  <div id="fields"></div>
+  <hr>
+  <dl class="stats" id="stats"></dl>
+  <div class="err" id="err"></div>
+  <div class="actions" id="actions"></div>
+  <p class="note" id="note"></p>
+</aside>
+
+<main>
+  <div id="viewer"></div>
+  <div class="views" id="views">
+    <button data-view="iso" type="button">Iso</button>
+    <button data-view="front" type="button">Front</button>
+    <button data-view="top" type="button">Top</button>
+    <button id="lid" type="button">Lid closed</button>
+  </div>
+  <div class="badge" id="badge">ready</div>
+</main>
+
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://unpkg.com/three@0.170.0/build/three.module.js",
+    "three/addons/": "https://unpkg.com/three@0.170.0/examples/jsm/"
+  }
+}
+</script>
+
+<script type="module">
+const CUP_DEFAULTS = {
+  outerDiameter: 80, wall: 2, base: 2, height: 100,
+  holeSize: 10, strut: 3, bottomBand: 6, topBand: 3,
+};
+const BOX_DEFAULTS = {
+  width: 80, depth: 80, height: 70, wall: 2, base: 2,
+  holeSize: 10, strut: 3, cornerPost: 4, bottomBand: 6, topBand: 5,
+  lidSkirt: 7, gap: 0.25, nubDepth: 0.6, pinDiameter: 3.1,
+  edgeHalves: true,
+};
+const FLUSH_DEFAULTS = {
+  width: 80, depth: 80, height: 60, wall: 2, base: 2,
+  holeSize: 10, strut: 3, cornerPost: 4, bottomBand: 6, topBand: 3,
+  panelInset: 7, lidBorder: 0, lidGap: 0.15, plugDepth: 5, plugChamfer: 1.5, nubProud: 0.35,
+  gripNotch: true, notchWidth: 26, notchDepth: 7, notchSlope: 60, notchBorder: 3,
+  basePattern: true, lidPattern: true, edgeHalves: true, panelAnchor: false,
+};
+// The same box with the lattice run to the frame, so the defaults are picked for
+// the least material that still prints: a 1.6 mm shell, 3 mm struts and 15.5 mm
+// diamonds. 16 mm diamonds drop it a further 2 g but sit on the point where the
+// wall loses a column and gets heavier.
+const EDGE_DEFAULTS = {
+  width: 80, depth: 80, height: 60, wall: 1.6, base: 1.6,
+  holeSize: 11, strut: 3, cornerPost: 0, bottomBand: 0, topBand: 2,
+  lidGap: 0.15, plugDepth: 5, plugChamfer: 0.5, nubProud: 0.35,
+  gripNotch: true, notchWidth: 26, notchDepth: 7, notchSlope: 60, notchBorder: 3,
+  basePattern: true, lidPattern: true, clipPattern: false, lidBorder: 0,
+  panelAnchor: true,
+};
+// The vase box: one extrusion bead for a wall, pleated because a single bead
+// cannot take a hard corner, with a cap that indexes on the teeth.
+const VASE_DEFAULTS = {
+  width: 80, depth: 80, height: 60, bead: 0.55,
+  toothPitch: 12, toothDepth: 4, foldRadius: 1.2, cornerRadius: 7,
+  floor: 1.2, capGap: 0.25, capSkirt: 9, capTop: 1.6,
+  capTongue: 0, tongueWall: 0.55, tongueGap: -0.1, capLift: 0.2,
+};
+
+const SHAPES = {
+  cup: {
+    short: 'Cup',
+    title: 'Cup holder',
+    note: 'Open-top cylinder, diamond lattice, solid base. Diameter is the outside; the bore is 4&nbsp;mm smaller. Every download is also written to <code>out/</code>.',
+    defaults: CUP_DEFAULTS,
+    fields: [
+      { key: 'outerDiameter', label: 'Outer diameter', min: 55, max: 120, step: 1 },
+      { key: 'height', label: 'Height', min: 45, max: 180, step: 1 },
+      { key: 'holeSize', label: 'Diamond hole', min: 4, max: 24, step: 0.5 },
+      { key: 'strut', label: 'Strut width', min: 1.5, max: 9, step: 0.25 },
+      { key: 'wall', label: 'Wall', min: 1.2, max: 5, step: 0.2 },
+      { key: 'base', label: 'Base', min: 1.2, max: 8, step: 0.2 },
+      { key: 'bottomBand', label: 'Bottom band', min: 0, max: 30, step: 1 },
+      { key: 'topBand', label: 'Rim band', min: 0, max: 30, step: 1 },
+    ],
+  },
+  box: {
+    short: 'Hinged box',
+    title: 'Box + hinged lid',
+    note: 'The lid snaps on: press it down over the hinge pin and the two C-clips bow open and close around it. The little nub on the front holds it shut. Print the lid with its plate on the bed so the clips stand up open. Downloads also land in <code>out/</code>.',
+    defaults: BOX_DEFAULTS,
+    fields: [
+      { key: 'edgeHalves', label: 'Half holes at the edges', type: 'check' },
+      { key: 'width', label: 'Width (X)', min: 40, max: 160, step: 1 },
+      { key: 'depth', label: 'Depth (Y)', min: 40, max: 160, step: 1 },
+      { key: 'height', label: 'Box height', min: 30, max: 160, step: 1 },
+      { key: 'holeSize', label: 'Diamond hole', min: 4, max: 24, step: 0.5 },
+      { key: 'strut', label: 'Strut (min)', min: 1.5, max: 9, step: 0.25 },
+      { key: 'cornerPost', label: 'Corner post', min: 0, max: 20, step: 1 },
+      { key: 'wall', label: 'Wall', min: 1.2, max: 5, step: 0.2 },
+      { key: 'base', label: 'Base', min: 1.2, max: 8, step: 0.2 },
+      { key: 'bottomBand', label: 'Bottom band', min: 0, max: 30, step: 1 },
+      { key: 'topBand', label: 'Rim band', min: 0, max: 30, step: 1 },
+      { key: 'lidSkirt', label: 'Lid skirt', min: 0, max: 20, step: 1 },
+      { key: 'gap', label: 'Lid clearance', min: 0.1, max: 1, step: 0.05 },
+      { key: 'nubDepth', label: 'Front nub', min: 0, max: 1.4, step: 0.05 },
+      { key: 'pinDiameter', label: 'Hinge pin', min: 2, max: 6, step: 0.1 },
+    ],
+  },
+  flush: {
+    short: 'Flush box',
+    title: 'Box + flush lid',
+    note: 'The lid sits flush on the rim and grips the bore: four shallow nubs on the plug load against the walls, and the perforated lid plate is springy enough to pop back off. The diamond pattern is cut through the base and the lid as well as the walls. Print the lid flipped, plate down. Downloads also land in <code>out/</code>.',
+    defaults: FLUSH_DEFAULTS,
+    fields: [
+      { key: 'basePattern', label: 'Diamonds in the base', type: 'check' },
+      { key: 'lidPattern', label: 'Diamonds in the lid', type: 'check' },
+      { key: 'edgeHalves', label: 'Half holes at the edges', type: 'check' },
+      { key: 'panelAnchor', label: 'Anchor the panel grid (corner quarters)', type: 'check' },
+      { key: 'gripNotch', label: 'Finger dip in the front rim', type: 'check' },
+      { key: 'width', label: 'Width (X)', min: 20, max: 160, step: 1 },
+      { key: 'depth', label: 'Depth (Y)', min: 20, max: 160, step: 1 },
+      { key: 'height', label: 'Box height', min: 30, max: 160, step: 1 },
+      { key: 'holeSize', label: 'Diamond hole', min: 4, max: 24, step: 0.5 },
+      { key: 'strut', label: 'Strut (min)', min: 1.5, max: 9, step: 0.25 },
+      { key: 'cornerPost', label: 'Corner post', min: 0, max: 20, step: 1 },
+      { key: 'panelInset', label: 'Panel border', min: 2, max: 20, step: 1 },
+      { key: 'wall', label: 'Wall', min: 1.2, max: 5, step: 0.2 },
+      { key: 'base', label: 'Base', min: 1.2, max: 8, step: 0.2 },
+      { key: 'bottomBand', label: 'Bottom band', min: 0, max: 30, step: 1 },
+      { key: 'topBand', label: 'Rim band', min: 0, max: 30, step: 1 },
+      { key: 'lidBorder', label: 'Lid border (0 = plug ring)', min: 0, max: 14, step: 0.5 },
+      { key: 'plugDepth', label: 'Plug depth', min: 2, max: 15, step: 1 },
+      { key: 'plugChamfer', label: 'Plug corner chamfer', min: 0, max: 3, step: 0.5 },
+      { key: 'lidGap', label: 'Plug clearance', min: 0.05, max: 1, step: 0.05 },
+      { key: 'lidClear', label: 'Lid off the rim', min: 0, max: 1, step: 0.05 },
+      { key: 'nubProud', label: 'Grip nubs', min: 0, max: 1.2, step: 0.05 },
+      { key: 'notchWidth', label: 'Dip width', min: 0, max: 60, step: 1 },
+      { key: 'notchDepth', label: 'Dip depth', min: 0, max: 20, step: 0.5 },
+      { key: 'notchSlope', label: 'Dip flank angle', min: 20, max: 85, step: 5 },
+      { key: 'notchBorder', label: 'Dip border', min: 0, max: 12, step: 0.5 },
+    ],
+  },
+  edge: {
+    short: 'Edge box',
+    title: 'Box + flush lid, lattice to the frame',
+    note: 'The flush box with the diamond pattern laid out as if the corner were not there and then <b>trimmed</b> by a 3&nbsp;mm corner post. The post is what keeps the corners clean: fitted tight to the frame the last diamond meets it at its tip, and the cut leaves a knife edge. Panels keep only the border the joint needs — the wall under the base, the plug ring under the lid. The four plug corners are chamfered, because a printed convex corner comes out oversize and binds in the bore before the flats touch. The lid border is the plug ring rather than the pattern, so it stays put when the strut narrows; <b>Lid border</b> overrides it and lets the lattice run over the ring. At a 1.6&nbsp;mm shell and 3&nbsp;mm struts it prints at about <b>40.7&nbsp;g</b>, against 53&nbsp;g for the flush box. <b>Cut the pattern instead of fitting it</b> drops the fitting step and lets the frame slice wherever the grid falls, so the ends show diamond fragments — lighter and more broken, and the ends go uneven on non-square walls. Print the lid flipped, plate down. Downloads also land in <code>out/</code>.',
+    defaults: EDGE_DEFAULTS,
+    fields: [
+      { key: 'basePattern', label: 'Diamonds in the base', type: 'check' },
+      { key: 'lidPattern', label: 'Diamonds in the lid', type: 'check' },
+      { key: 'panelAnchor', label: 'Anchor the panel grid (corner quarters)', type: 'check' },
+      { key: 'gripNotch', label: 'Finger dip in the front rim', type: 'check' },
+      { key: 'width', label: 'Width (X)', min: 20, max: 160, step: 1 },
+      { key: 'depth', label: 'Depth (Y)', min: 20, max: 160, step: 1 },
+      { key: 'height', label: 'Box height', min: 30, max: 160, step: 1 },
+      { key: 'holeSize', label: 'Diamond hole', min: 6, max: 22, step: 0.5 },
+      { key: 'strut', label: 'Strut (min)', min: 1.5, max: 9, step: 0.25 },
+      { key: 'cornerPost', label: 'Corner post', min: 0, max: 8, step: 1 },
+      { key: 'clipPattern', label: 'Cut the pattern instead of fitting it', type: 'check' },
+      { key: 'wall', label: 'Wall', min: 1.2, max: 4, step: 0.2 },
+      { key: 'base', label: 'Base', min: 1.2, max: 6, step: 0.2 },
+      { key: 'bottomBand', label: 'Bottom band', min: 0, max: 30, step: 1 },
+      { key: 'topBand', label: 'Rim band', min: 2, max: 30, step: 1 },
+      { key: 'lidBorder', label: 'Lid border (0 = plug ring)', min: 0, max: 14, step: 0.5 },
+      { key: 'plugDepth', label: 'Plug depth', min: 2, max: 15, step: 1 },
+      { key: 'plugChamfer', label: 'Plug corner chamfer', min: 0, max: 3, step: 0.5 },
+      { key: 'lidGap', label: 'Plug clearance', min: 0.05, max: 1, step: 0.05 },
+      { key: 'lidClear', label: 'Lid off the rim', min: 0, max: 1, step: 0.05 },
+      { key: 'nubProud', label: 'Grip nubs', min: 0, max: 1.2, step: 0.05 },
+      { key: 'notchWidth', label: 'Dip width', min: 0, max: 60, step: 1 },
+      { key: 'notchDepth', label: 'Dip depth', min: 0, max: 20, step: 0.5 },
+      { key: 'notchSlope', label: 'Dip flank angle', min: 20, max: 85, step: 5 },
+      { key: 'notchBorder', label: 'Dip border', min: 0, max: 12, step: 0.5 },
+    ],
+  },
+  vase: {
+    short: 'Vase box',
+    title: 'Vase-mode box + indexed cap',
+    note: 'The wall is one extrusion bead wide, so the box is for <b>spiral vase mode</b>: a single perimeter, no infill, no top layers, and the floor is just the bottom layers. A lone bead cannot get round a hard corner without thinning out, so the wall is pleated — many shallow folds instead of one 90&nbsp;degree turn — and the fold is also what stiffens it, since a flat bead that thin bows under almost nothing. The cap prints normally, because its plate needs a top surface: a skirt drops over the outside and hides the spiral end, and a <b>tongue</b> goes down inside the bore. <b>Tongue fit</b> is the gap the tongue is given against the wall — negative presses it in, positive rattles — and a pleated ring flexes enough that a tenth of a millimetre grips all the way round. The cap sits a hair off the rim so the two files never share a surface, and it is laid out <b>beside</b> the box in the download: the tongue presses into the wall on purpose, so loading both parts in the positions the model draws them would give the slicer two solids in the same place. Set <b>Bead</b> to the slicer line width; the box measures the requested size across its teeth. Downloads also land in <code>out/</code>.',
+    defaults: VASE_DEFAULTS,
+    fields: [
+      { key: 'width', label: 'Width (X)', min: 40, max: 200, step: 1 },
+      { key: 'depth', label: 'Depth (Y)', min: 40, max: 200, step: 1 },
+      { key: 'height', label: 'Box height', min: 20, max: 160, step: 1 },
+      { key: 'toothPitch', label: 'Tooth pitch', min: 6, max: 30, step: 0.5 },
+      { key: 'toothDepth', label: 'Tooth depth', min: 1, max: 12, step: 0.5 },
+      { key: 'foldRadius', label: 'Fold radius', min: 0.4, max: 4, step: 0.2 },
+      { key: 'cornerRadius', label: 'Corner radius', min: 2, max: 25, step: 1 },
+      { key: 'bead', label: 'Bead (line width)', min: 0.3, max: 1.2, step: 0.05 },
+      { key: 'floor', label: 'Floor', min: 0.4, max: 8, step: 0.2 },
+      { key: 'capGap', label: 'Skirt fit (negative grips)', min: -0.4, max: 1, step: 0.05 },
+      { key: 'capSkirt', label: 'Skirt depth', min: 0, max: 25, step: 1 },
+      { key: 'capTongue', label: 'Tongue depth (0 = skirt only)', min: 0, max: 20, step: 1 },
+      { key: 'tongueGap', label: 'Tongue fit (negative grips)', min: -0.4, max: 0.4, step: 0.05 },
+      { key: 'tongueWall', label: 'Tongue wall', min: 0.3, max: 2, step: 0.05 },
+      { key: 'capLift', label: 'Cap off the rim', min: 0.05, max: 1, step: 0.05 },
+      { key: 'capTop', label: 'Cap plate', min: 0.6, max: 4, step: 0.2 },
+    ],
+  },
+};
+
+const urlParams = new URLSearchParams(location.search);
+const state = { shape: SHAPES[urlParams.get('shape')] ? urlParams.get('shape') : 'cup' };
+
+// Any field can be pinned in the URL, so a variant is a bookmark.
+function initialValues(shapeId) {
+  const def = SHAPES[shapeId];
+  const values = { ...def.defaults };
+  for (const f of def.fields) {
+    const raw = urlParams.get(f.key);
+    if (raw === null) continue;
+    if (f.type === 'check') {
+      values[f.key] = !(raw === 'false' || raw === '0');
+      continue;
+    }
+    const n = Number(raw);
+    if (!Number.isFinite(n)) continue;
+    values[f.key] = Math.min(f.max, Math.max(f.min, n));
+  }
+  return values;
+}
+state.values = initialValues(state.shape);
+const fieldsEl = document.getElementById('fields');
+const statsEl = document.getElementById('stats');
+const actionsEl = document.getElementById('actions');
+const errEl = document.getElementById('err');
+const badgeEl = document.getElementById('badge');
+const noteEl = document.getElementById('note');
+const titleEl = document.getElementById('title');
+const shapesEl = document.getElementById('shapes');
+const lidBtn = document.getElementById('lid');
+
+for (const [id, def] of Object.entries(SHAPES)) {
+  const b = document.createElement('button');
+  b.type = 'button';
+  b.textContent = def.short || def.title;
+  b.dataset.shape = id;
+  b.addEventListener('click', () => switchShape(id));
+  shapesEl.appendChild(b);
+}
+
+function switchShape(id) {
+  state.shape = id;
+  state.values = { ...SHAPES[id].defaults };
+  buildFields();
+  paintShapeChrome();
+  schedule();
+}
+
+function paintShapeChrome() {
+  const def = SHAPES[state.shape];
+  titleEl.textContent = def.title;
+  noteEl.innerHTML = def.note;
+  for (const b of shapesEl.children) b.classList.toggle('active', b.dataset.shape === state.shape);
+  lidBtn.style.display = state.shape === 'cup' || state.shape === 'vase' ? 'none' : '';
+  lidBtn.textContent = lidLabel();
+}
+
+function lidLabel() {
+  if (state.shape === 'flush' || state.shape === 'edge') return lidOpen ? 'Lid down' : 'Lid up';
+  if (state.shape === 'vase') return lidOpen ? 'Cap on' : 'Cap off';
+  return lidOpen ? 'Lid closed' : 'Lid open';
+}
+
+let buildFields = () => {};
+
+function renderFields() {
+  fieldsEl.innerHTML = '';
+  for (const f of SHAPES[state.shape].fields) {
+    if (f.type === 'check') {
+      const row = document.createElement('label');
+      row.className = 'field check';
+      row.innerHTML = `<input type="checkbox" id="c-${f.key}"><span>${f.label}</span>`;
+      fieldsEl.appendChild(row);
+      const box = row.querySelector('input');
+      box.checked = Boolean(state.values[f.key]);
+      box.addEventListener('change', () => {
+        state.values[f.key] = box.checked;
+        schedule();
+      });
+      continue;
+    }
+    const wrap = document.createElement('div');
+    wrap.className = 'field';
+    wrap.innerHTML = `
+      <div class="field-head">
+        <label for="r-${f.key}">${f.label} <span class="unit">mm</span></label>
+        <input type="number" id="n-${f.key}" min="${f.min}" max="${f.max}" step="${f.step}">
+      </div>
+      <input type="range" id="r-${f.key}" min="${f.min}" max="${f.max}" step="${f.step}">`;
+    fieldsEl.appendChild(wrap);
+
+    const range = wrap.querySelector(`#r-${f.key}`);
+    const number = wrap.querySelector(`#n-${f.key}`);
+    const push = (v, from) => {
+      const n = Math.min(f.max, Math.max(f.min, Number(v)));
+      if (!Number.isFinite(n)) return;
+      state.values[f.key] = n;
+      if (from !== range) range.value = n;
+      if (from !== number) number.value = n;
+      schedule();
+    };
+    range.addEventListener('input', () => push(range.value, range));
+    number.addEventListener('input', () => push(number.value, number));
+    range.value = state.values[f.key];
+    number.value = state.values[f.key];
+  }
+}
+buildFields = renderFields;
+
+const query = () => {
+  const p = new URLSearchParams({ shape: state.shape });
+  for (const f of SHAPES[state.shape].fields) p.set(f.key, String(state.values[f.key]));
+  return p.toString();
+};
+
+let timer = null;
+let building = false;
+let queued = false;
+
+function schedule() {
+  if (building) { queued = true; return; }
+  clearTimeout(timer);
+  timer = setTimeout(rebuild, 220);
+}
+
+let current = null;
+let lidOpen = urlParams.get('lid') !== 'closed';
+
+async function rebuild() {
+  building = true;
+  queued = false;
+  const started = performance.now();
+  const tick = setInterval(() => {
+    badgeEl.textContent = `building… ${((performance.now() - started) / 1000).toFixed(1)}s`;
+  }, 100);
+  try {
+    const q = query();
+    const res = await fetch(`/api/info?${q}`);
+    const info = await res.json();
+    if (!res.ok) throw new Error(info.error || 'could not build that shape');
+    const parts = await Promise.all(info.parts.map(async (p) => {
+      const r = await fetch(`/api/model?${q}&part=${p.id}`);
+      if (!r.ok) throw new Error((await r.json()).error || 'could not build that part');
+      return { id: p.id, buffer: await r.arrayBuffer() };
+    }));
+    current = { info, parts, q };
+    errEl.style.display = 'none';
+    renderStats(info);
+    renderActions(info);
+    paint();
+    badgeEl.innerHTML = `<b>${info.triangles.toLocaleString()}</b> triangles · <b>${info.grams.toFixed(1)} g</b> PLA · built in <b>${((performance.now() - started) / 1000).toFixed(2)}s</b>`;
+  } catch (err) {
+    errEl.textContent = err.message;
+    errEl.style.display = 'block';
+    badgeEl.textContent = 'no model';
+  } finally {
+    clearInterval(tick);
+    building = false;
+    if (queued) rebuild();
+  }
+}
+
+function renderStats(info) {
+  statsEl.innerHTML = info.summary
+    .map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`)
+    .join('');
+}
+
+function renderActions(info) {
+  actionsEl.innerHTML = '';
+  info.parts.forEach((p, i) => {
+    const a = document.createElement('a');
+    a.className = i === 0 ? 'dl' : 'dl secondary';
+    a.href = `/api/download?${current ? current.q : query()}&part=${p.id}`;
+    a.textContent = info.parts.length > 1 ? `Download ${p.label.toLowerCase()}` : 'Download STL';
+    actionsEl.appendChild(a);
+  });
+  const reset = document.createElement('button');
+  reset.type = 'button';
+  reset.textContent = 'Reset';
+  reset.addEventListener('click', () => {
+    state.values = { ...SHAPES[state.shape].defaults };
+    buildFields();
+    schedule();
+  });
+  actionsEl.appendChild(reset);
+}
+
+// --- viewer ---------------------------------------------------------------
+let paint = () => {};
+let setView = () => {};
+let fitTo = () => {};
+
+try {
+  const THREE = await import('three');
+  const { OrbitControls } = await import('three/addons/controls/OrbitControls.js');
+  const { STLLoader } = await import('three/addons/loaders/STLLoader.js');
+  const host = document.getElementById('viewer');
+
+  const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+  renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+  host.appendChild(renderer.domElement);
+
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera(34, 1, 1, 8000);
+  camera.up.set(0, 0, 1); // the model is Z-up, like the printer
+  const controls = new OrbitControls(camera, renderer.domElement);
+  controls.enableDamping = true;
+  controls.dampingFactor = 0.09;
+  controls.minDistance = 60;
+  controls.maxDistance = 2000;
+
+  scene.add(new THREE.HemisphereLight(0xffffff, 0x59707a, 2.1));
+  const key = new THREE.DirectionalLight(0xffffff, 2.0);
+  key.position.set(140, -180, 230);
+  scene.add(key);
+  const fill = new THREE.DirectionalLight(0x9dc0ff, 0.8);
+  fill.position.set(-190, 140, 40);
+  scene.add(fill);
+
+  const material = new THREE.MeshStandardMaterial({
+    color: 0x86aab1, roughness: 0.52, metalness: 0.06,
+    side: THREE.DoubleSide, flatShading: true,
+  });
+  const loader = new STLLoader();
+  const group = new THREE.Group();
+  scene.add(group);
+  let fitRadius = 0;
+  let fitDist = 320;
+  const fitCenter = new THREE.Vector3(0, 0, 50);
+  const LID_OPEN_DEG = 65;
+
+  const resize = () => {
+    const { clientWidth: w, clientHeight: h } = host;
+    renderer.setSize(w, h);
+    camera.aspect = w / h;
+    camera.updateProjectionMatrix();
+  };
+  new ResizeObserver(resize).observe(host);
+  resize();
+
+  const frame = () => {
+    controls.update();
+    renderer.render(scene, camera);
+    requestAnimationFrame(frame);
+  };
+  frame();
+
+  const placeCamera = (azDeg, elDeg) => {
+    const az = (azDeg * Math.PI) / 180;
+    const el = (elDeg * Math.PI) / 180;
+    camera.position.set(
+      fitCenter.x + fitDist * Math.sin(az) * Math.cos(el),
+      fitCenter.y - fitDist * Math.cos(az) * Math.cos(el),
+      fitCenter.z + fitDist * Math.sin(el),
+    );
+    controls.target.copy(fitCenter);
+    camera.lookAt(fitCenter);
+  };
+
+  fitTo = (box) => {
+    const sphere = box.getBoundingSphere(new THREE.Sphere());
+    fitCenter.copy(sphere.center);
+    const fovY = (camera.fov * Math.PI) / 180;
+    const fovX = 2 * Math.atan(Math.tan(fovY / 2) * camera.aspect);
+    fitDist = (sphere.radius / Math.sin(Math.min(fovY, fovX) / 2)) * 1.1;
+    fitRadius = sphere.radius;
+    camera.near = Math.max(1, fitDist - sphere.radius * 4);
+    camera.far = fitDist + sphere.radius * 8;
+    camera.updateProjectionMatrix();
+    placeCamera(34, 20);
+  };
+
+  paint = () => {
+    if (!current) return;
+    while (group.children.length) {
+      const child = group.children.pop();
+      child.geometry.dispose();
+    }
+    for (const part of current.parts) {
+      const geo = loader.parse(part.buffer);
+      const hinge = current.info.hinge;
+      if (part.id === 'lid' && lidOpen) {
+        if (hinge) {
+          // Hinged lid: swing it about the pin.
+          geo.translate(0, -hinge.y, -hinge.z);
+          geo.rotateX((-LID_OPEN_DEG * Math.PI) / 180);
+          geo.translate(0, hinge.y, hinge.z);
+        } else {
+          // Flush lid: lift it clear so the box reads.
+          geo.translate(0, 0, 24);
+        }
+      }
+      group.add(new THREE.Mesh(geo, material));
+    }
+    const box = new THREE.Box3().setFromObject(group);
+    const sphere = box.getBoundingSphere(new THREE.Sphere());
+    if (!fitRadius || Math.abs(sphere.radius - fitRadius) / fitRadius > 0.22) fitTo(box);
+    else { fitCenter.copy(sphere.center); controls.target.copy(sphere.center); }
+    // Draw once straight away rather than waiting for the next animation frame.
+    renderer.render(scene, camera);
+  };
+
+  setView = (which) => {
+    if (which === 'front') placeCamera(0, 0);
+    if (which === 'top') placeCamera(0, 84);
+    if (which === 'iso') placeCamera(34, 20);
+  };
+} catch (err) {
+  document.getElementById('viewer').innerHTML =
+    '<div class="fallback">The 3D preview needs three.js from a CDN, which did not load.<br>The STL downloads on the left still work.</div>';
+  console.warn(err);
+}
+
+for (const b of document.querySelectorAll('.views button[data-view]')) {
+  b.addEventListener('click', () => setView(b.dataset.view));
+}
+
+lidBtn.addEventListener('click', () => {
+  lidOpen = !lidOpen;
+  lidBtn.textContent = lidLabel();
+  paint();
+});
+
+buildFields();
+paintShapeChrome();
+rebuild();
+</script>
+</body>
+</html>
