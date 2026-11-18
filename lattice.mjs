@@ -125,7 +125,11 @@ export function notchSolid(Manifold, L, { inflate = 0, side = -1 } = {}) {
   const { bottomHalf, halfWidth, depth, floorZ, shape } = L.notch;
   const b = bottomHalf + inflate;
   const t = halfWidth + inflate;
-  const d = depth + inflate;
+  // The dip runs off the top of the part on purpose. Ending it exactly at the rim
+  // leaves its top face coplanar with the part's own top face, and that coincident
+  // pair survives as a zero-thickness skin across the opening — which reads as a
+  // thin line of rim left along the top of the dip.
+  const d = depth + inflate + 1;
   const through = L.wall + 8;
   const profile = shape === 'rect'
     ? [[-t, -inflate], [t, -inflate], [t, d], [-t, d]]

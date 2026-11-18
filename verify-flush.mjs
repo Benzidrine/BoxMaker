@@ -344,6 +344,13 @@ async function verifyFlush(params, name) {
       && probe(box.manifold, 0.7 * L.notch.bottomHalf, yFront, justAbove, 0.4) === 0
       && probe(box.manifold, -0.7 * L.notch.bottomHalf, yFront, justAbove, 0.4) === 0,
       `${(2 * L.notch.bottomHalf).toFixed(1)} mm of flat floor`);
+    // The cutter runs off the top of the part: ending it on the rim leaves its top
+    // face coplanar with the part's own, and that skin survives as a line of
+    // material straight across the opening.
+    check('dip is open at the rim, with no skin across it',
+      probe(box.manifold, 0, yFront, H, 0.02) === 0
+      && probe(box.manifold, 0.6 * L.notch.bottomHalf, yFront, H, 0.02) === 0,
+      'probed on the rim plane itself');
   }
 
   // --- base and lid panels -------------------------------------------------

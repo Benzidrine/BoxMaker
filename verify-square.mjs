@@ -241,6 +241,15 @@ async function verifySquare(params, name) {
       solidAt(box.manifold, 0, yFace, N.floorZ - 0.3, 0.2)
       && !solidAt(box.manifold, 0, yFace, N.floorZ + 0.3, 0.2)
       && !solidAt(box.manifold, N.halfWidth - 2, yFace, N.floorZ + 0.3, 0.2));
+    // The cutter has to run off the top of the part. Ending it on the rim leaves
+    // its top face coplanar with the part's, and that skin survives as a line of
+    // material right across the opening — probed on the rim plane with a cube thin
+    // enough to tell a skin from the rim itself.
+    check('the dip is open at the rim, with no skin across it',
+      !solidAt(box.manifold, 0, yFace, L.height, 0.02)
+      && !solidAt(box.manifold, N.halfWidth - 2, yFace, L.height, 0.02)
+      && !solidAt(box.manifold, -(N.halfWidth - 2), yFace, L.height, 0.02),
+      'probed on the rim plane itself');
     // Every window the dip covers has to be whole: if one were half cut there
     // would be material where its mouth should be.
     let covered = 0;
