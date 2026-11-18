@@ -1,8 +1,9 @@
 # Lattice parts
 
-Four printable styles sharing one diamond lattice, cut through the walls to
-save filament, plus a fifth that goes the other way: a pleated single-bead box
-for spiral vase mode. All generated from code, all verified geometrically.
+Five printable styles sharing one lattice generator, cut through the walls to
+save filament — four in 45° diamonds, one in square windows — plus a sixth that
+goes the other way: a pleated single-bead box for spiral vase mode. All generated
+from code, all verified geometrically.
 
 | Part | File | Size |
 |---|---|---|
@@ -13,6 +14,8 @@ for spiral vase mode. All generated from code, all verified geometrically.
 | Flush lid | `out/flush-80x80-h60-hole10-lid.stl` | 80 x 80 mm, lattice top, plug and four grip nubs |
 | Edge box | `out/edge-anchor-80x80-h60-hole11-box.stl` | 80 x 80 x 60 mm, the flush box with the lattice run out to the frame and the panel grid anchored; 34.9 g with its lid |
 | Edge lid | `out/edge-anchor-80x80-h60-hole11-lid.stl` | 80 x 80 mm, same plug and nubs, pattern out to the plug ring |
+| Square box | `out/square-80x80-h60-hole8-box.stl` | 80 x 80 x 60 mm, the edge box with square windows; 39.0 g with its lid |
+| Square lid | `out/square-80x80-h60-hole8-lid.stl` | 80 x 80 mm, same plug and nubs, windows out to the plug ring |
 | Vase box | `out/vase-80x80-h60-p12.4-d4-sep-box.stl` | 80 x 80 x 60 mm, pleated wall of one 0.55 mm bead, spiral vase mode |
 | Vase cap | `out/vase-80x80-h60-p12.4-d4-sep-cap.stl` | 80 x 80 mm, a skirt that drops over the box; `-sep` means it is delivered clear of the box |
 
@@ -24,10 +27,11 @@ with the lid swung open, plus the lid flipped as it prints), `out/box-rect.png`
 plus the lid flipped), `out/page-flush.png` (the tuning page),
 `out/flush-front.png` (the dip seen square on), `out/edge.png` (the edge box),
 `out/edge-front.png` (its front elevation), `out/page-edge.png` (the page on the
-fourth style), `out/page-builder.png` (the three-field builder), `out/vase.png`
-(the vase box and cap, iso and straight down),
+fourth style), `out/page-builder.png` (the three-field builder), `out/square.png`
+(the square box), `out/page-square.png` (the page on the fifth style),
+`out/vase.png` (the vase box and cap, iso and straight down),
 `out/vase-box.png` (the box alone, plan and one corner), `out/vase-cap.png` (the
-cap from below, showing the tongue), `out/page-vase.png` (the page on the fifth
+cap from below, showing the tongue), `out/page-vase.png` (the page on the sixth
 style), `out/zoom-walls.png`, `out/zoom-panel.png`, `out/zoom-edge.png` (the
 corner the frame cuts) and `out/zoom-edge-lid.png` (the lid's border).
 
@@ -58,11 +62,13 @@ node export.mjs --shape=box                  # hinged box + lid
 node export.mjs --shape=box --width=95 --depth=60
 node export.mjs --shape=flush                # flush box + lid
 node export.mjs --shape=edge                 # edge box + lid
+node export.mjs --shape=square               # square-window box + lid
 node export.mjs --shape=vase                 # vase box + cap
 node preview.mjs                             # render out/preview.png
 node preview.mjs --box --out=out/box.png     # render out/box.png
 node preview.mjs --flush --out=out/flush.png # render out/flush.png
 node preview.mjs --edge --out=out/edge.png   # render out/edge.png
+node preview.mjs --square --out=out/square.png   # render out/square.png
 node preview.mjs --vase --out=out/vase.png   # render out/vase.png
 node preview.mjs --vase --boxonly --out=out/vase-box.png   # the box alone, plan and corner
 node preview.mjs --vase --capunder --out=out/vase-cap.png  # the cap from below, showing the tongue
@@ -71,6 +77,7 @@ node verify.mjs                              # cup checks
 node verify-box.mjs                          # hinged box, lid and hinge checks
 node verify-flush.mjs                        # flush box, lid, plug and nub checks
 node verify-flush.mjs --edge                 # the same checks on the edge box
+node verify-square.mjs                       # square windows: size, members, joints, lid fits
 node verify-vase.mjs                         # vase box: one bead, floor, folds, tongue fit
 node verify-parts.mjs out/vase-...-box.stl out/vase-...-cap.stl   # the exported pair
 node elevation.mjs out/edge-...-box.stl      # one wall of a part, dead flat, nothing behind it
@@ -275,6 +282,55 @@ grid to six rows and 190 diamonds, and the pair falls to 30.1 g. The catch is th
 same as ever — windows that wide let you see straight through the box to the
 opposite wall's lattice, and the pattern reads as a net rather than as diamonds.
 Going the other way, a 2 mm shell instead of 1.6 is 39.5 g.
+
+## The square box: what a straight opening costs
+
+The square box is the edge box with one thing swapped: the perforation. Same
+1.6 mm shell, same 5 mm plug and grip nubs, same finger dip and rim band — only
+the openings change, from 45° diamonds to square windows. It is a separate style
+because the trade is genuinely different, not because the drawing is.
+
+A diamond puts four members at 45° around every opening, so each layer lands on
+the one below it: nothing overhangs, nothing has to be bridged. A square window's
+top edge is unsupported for its whole width — one bridge per opening, and no
+orientation makes that go away. That is the price of the look, and the opening is
+the dial: the built window is what prints, so it is the number to read back.
+
+| Asked | Built window | Openings | Material |
+|---|---|---|---|
+| 6 mm | 5.9 mm | 320 | 44.1 g |
+| **8 mm** | **7.5 mm** | **238** | **39.0 g** |
+| 10 mm | 9.3 mm | 168 | 36.9 g |
+| 12 mm | 10.4 mm | 141 | 36.0 g |
+
+Note the ceiling: ask for 12 mm and the window comes back at 10.4, because the
+tallest square that fits between the bands caps it. The member absorbs the rest.
+
+What the pattern gains is a frame with no special case in it. Each span is filled
+as `n * window + (n + 1) * member`, so the same member runs against the frame on
+all four sides: every opening is whole, nothing is cut in half, and the end
+members *are* the corner posts. That shows up directly in `verify-square.mjs`:
+
+- **100% of the base line and 100% of the rim line is material** — against the 32%
+  a bisected diamond leaves behind. The rails are the pattern's own horizontal
+  members, so this lattice has nothing to hang off and no end treatment to get
+  wrong. It is the one thing the diamond walls needed three attempts to manage.
+- The corner posts are the grid's end uprights: 3.0 mm at the defaults, solid from
+  the base to the rim.
+- Measured through the middle of the wall, an opening is 7.48 x 7.48 mm against
+  the 7.54 laid out — a square, not a slot or a taper.
+- The nubs land on wall rather than on a window, on the three faces that are not
+  the release side.
+
+At 80x80x60 that is 238 openings (140 walls, 49 base, 49 lid), 3.0 mm uprights,
+3.1 mm rails and 39.0 g for the pair — 27.4 g box and 11.6 g lid, against 34.9 g
+for the diamond edge box. It is heavier for two reasons from the same trade:
+fewer and larger openings, and members 3 mm wide where the diamond's strut
+measures 3.2 mm only across its diagonal.
+
+The panels are perforated with the same opening so the box reads as one material;
+the member beside them refits to whatever its border leaves — 3.0 mm on the base,
+2.6 mm on the lid, whose border has to cover the plug ring.
 
 ## How the lattice is built
 

@@ -19,6 +19,7 @@ const front = process.argv.includes('--front');
 const isBox = process.argv.includes('--box');
 const isFlush = process.argv.includes('--flush');
 const isEdge = process.argv.includes('--edge');
+const isSquare = process.argv.includes('--square');
 const isPlug = process.argv.includes('--plug');
 const isLidTop = process.argv.includes('--lidtop');
 const isVase = process.argv.includes('--vase');
@@ -79,8 +80,11 @@ if (isBox) {
       tag: capUnder ? 'lid' : 'main',
     });
   }
-} else if (isFlush || isEdge) {
-  const { parts: built, layout: L } = await buildFlush(isEdge ? { ...overrides, edgePattern: true } : overrides);
+} else if (isFlush || isEdge || isSquare) {
+  const build = isSquare
+    ? { ...overrides, holeStyle: 'square' }
+    : (isEdge ? { ...overrides, edgePattern: true } : overrides);
+  const { parts: built, layout: L } = await buildFlush(build);
   height = L.height;
   layoutDepth = L.depth;
   const flipUp = (p) => [p[0], -p[1], 210 - p[2]];

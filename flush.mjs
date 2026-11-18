@@ -1,7 +1,7 @@
 import { init } from './stl.mjs';
 import {
   faceLayout, wallHoles, plateHoles, plateCounts, countColumns, wallHalfCount, plateHalfCount,
-  notchSolid, halfDiamondRows,
+  notchSolid, halfDiamondRows, squareSpans, squareWallHoles, squarePlateHoles, squarePanelSpan,
 } from './lattice.mjs';
 
 // A box whose lid sits flush on the rim and grips the bore, with the diamond
@@ -46,6 +46,7 @@ export const FLUSH_DEFAULTS = {
   edgeHalves: true, // half diamonds where a staggered row meets the corner post
   edgePattern: false, // run the lattice to the frame: no corner posts, no panel border
   clipPattern: false, // lay the grid at its own spacing and let the frame cut it
+  holeStyle: 'diamond', // 'diamond' (self-supporting diagonals) or 'square'
   segments: 64,
 };
 
@@ -78,10 +79,39 @@ export const EDGE_DEFAULTS = {
   plugChamfer: 0.5,
 };
 
+// The same box with square windows. A square opening's top edge is a bridge
+// across its whole width, where the diamond's members all lean, so the opening is
+// the dial that matters: 8 mm keeps every bridge short enough that PLA should
+// span it on a 1.6 mm wall, and the page says plainly that this is the one thing
+// the style asks of the printer. The grid is fitted with a member of the strut
+// width against the frame at every edge, so the lattice is joined to the base and
+// the rim by construction — there is no bisected cell to hang off a band.
+export const SQUARE_DEFAULTS = {
+  wall: 1.6,
+  base: 1.6,
+  holeSize: 8,
+  strut: 3,
+  cornerPost: 0,
+  bottomBand: 0,
+  topBand: 2,
+  panelAnchor: true,
+  edgePattern: true,
+  edgeHalves: false,
+  plugChamfer: 0.5,
+  holeStyle: 'square',
+};
+
 export function flushLayout(input = {}) {
   // The edge style carries its own defaults, so `--shape=edge` with no overrides
   // is the light configuration and not the flush one.
   const src = { ...input };
+  // The square style layers over the edge ones: it is the same box, and
+  // SQUARE_DEFAULTS is applied first so its own numbers win where they differ.
+  if (src.holeStyle === 'square') {
+    for (const [k, v] of Object.entries(SQUARE_DEFAULTS)) {
+      if (src[k] === undefined || src[k] === '') src[k] = v;
+    }
+  }
   if (bool(input, 'edgePattern')) {
     for (const [k, v] of Object.entries(EDGE_DEFAULTS)) {
       if (src[k] === undefined || src[k] === '') src[k] = v;
@@ -93,6 +123,8 @@ export function flushLayout(input = {}) {
       || k === 'gripNotch' || k === 'edgePattern' || k === 'clipPattern'
       || k === 'panelAnchor') {
       p[k] = bool(src, k);
+    } else if (k === 'holeStyle') {
+      p[k] = src[k] === 'square' ? 'square' : 'diamond';
     } else p[k] = k === 'segments' ? Math.round(num(src, k)) : num(src, k);
   }
 
@@ -156,9 +188,26 @@ export function flushLayout(input = {}) {
   // slot with no material along the band at all — the lattice then hangs off the
   // posts, which is what a border or a pad was trying to paper over.
   const steps = Math.max(2, Math.round(zoneHeight / idealPitch) + 1);
-  const rowPitch = zoneHeight / steps;
-  const rows = steps - 1;
-  const firstRowZ = zoneBottom + rowPitch;
+  // A square grid has no half to offer a band: its windows are whole and the
+  // member between two of them runs into the frame at full width, so the grid is
+  // fitted between the bands with one of its own members against each. That is
+  // the whole reason this style needs no end treatment — the joint is the
+  // pattern's own material rather than a cell something has to bisect.
+  const square = p.holeStyle === 'square';
+  const squareGrids = square
+    ? squareSpans({
+      spanW: 2 * innerHalfW,
+      spanD: 2 * innerHalfD,
+      spanZ: zoneHeight,
+      holeSize: p.holeSize,
+      strut: p.strut,
+    })
+    : null;
+  const rowPitch = square ? squareGrids.vertical.pitch : zoneHeight / steps;
+  const rows = square ? squareGrids.vertical.n : steps - 1;
+  const firstRowZ = square
+    ? zoneBottom + squareGrids.vertical.member + squareGrids.hole / 2
+    : zoneBottom + rowPitch;
   const innerTop = firstRowZ + (rows - 1) * rowPitch;
   const wallEnd = 0;
   const topCut = 0;
@@ -172,9 +221,13 @@ export function flushLayout(input = {}) {
   // puts a cell centre on the border, so with only a wall's worth of border the
   // corner cell's tip runs into the wall's inner corner and the floor loses its
   // corner — the corner post ends up standing on almost nothing.
-  const baseInset = p.edgePattern
-    ? (p.panelAnchor ? Math.max(p.wall, p.strut + 0.6) : p.wall)
-    : p.panelInset;
+  const baseInset = square
+    // The square panel's own end member is its border, so the inset only has to
+    // clear the wall standing on it.
+    ? p.wall
+    : (p.edgePattern
+      ? (p.panelAnchor ? Math.max(p.wall, p.strut + 0.6) : p.wall)
+      : p.panelInset);
   const lidInset = p.lidBorder > 0
     ? p.lidBorder
     : (p.edgePattern ? p.wall + p.lidGap + p.plugThickness + 0.2 : p.panelInset);
@@ -185,6 +238,15 @@ export function flushLayout(input = {}) {
   // slivers when it overshoots; taking the strut as the fixed thing and letting the
   // diamond absorb the remainder keeps the pattern at the width that was asked for.
   const fitPanel = (halfX, halfY) => {
+    if (square) {
+      // Same opening as the walls, so the panels read as the same material; the
+      // member beside it refits to whatever the border leaves.
+      const span = squarePanelSpan(halfX, halfY, squareGrids.hole, p.strut);
+      return {
+        period: squareGrids.hole + span.sx, holeSize: squareGrids.hole,
+        halfX, halfY, usable: span.usable, square: span,
+      };
+    }
     if (!p.panelAnchor) {
       return { period: wallPeriod, holeSize: p.holeSize, halfX, halfY, usable: true };
     }
@@ -262,9 +324,13 @@ export function flushLayout(input = {}) {
     ...p,
     cornerPost,
     baseInset, lidInset,
-    style: p.edgePattern ? 'edge' : 'flush',
+    style: square ? 'square' : (p.edgePattern ? 'edge' : 'flush'),
     halfW, halfD, innerHalfW, innerHalfD,
-    wallClipW, wallClipD, closersW, closersD, wallHoleSize,
+    wallClipW, wallClipD, closersW, closersD,
+    // The square grid's opening absorbs the counts' remainder, so it is the one
+    // actually cut — report that rather than the size that was asked for.
+    wallHoleSize: square ? squareGrids.hole : wallHoleSize,
+    square: squareGrids,
     alongWidth, alongDepth,
     rows, rowPitch, firstRowZ, zoneBottom, zoneTop, topCut, wallEnd,
     innerTop, padBase: 0, padTop: 0,
@@ -297,7 +363,8 @@ export async function buildFlush(input = {}) {
     ),
   );
 
-  let box = body.subtract(wallHoles(Manifold, L).intersect(band));
+  const wallCut = L.square ? squareWallHoles(Manifold, L) : wallHoles(Manifold, L);
+  let box = body.subtract(wallCut.intersect(band));
 
   const panelArgs = {
     holeSize: L.panel.base.holeSize,
@@ -306,6 +373,7 @@ export async function buildFlush(input = {}) {
     halfY: L.panel.base.halfY,
     edgeHalves: L.edgeHalves,
     anchor: L.panelAnchor,
+    square: L.panel.base.square,
   };
   const lidPanelArgs = {
     ...panelArgs,
@@ -313,11 +381,23 @@ export async function buildFlush(input = {}) {
     period: L.panel.lid.period,
     halfX: L.panel.lid.halfX,
     halfY: L.panel.lid.halfY,
+    square: L.panel.lid.square,
   };
   const panelOpen = L.panel.usable;
+  const plateCut = (args, z0, z1) => (L.square
+    ? squarePlateHoles(Manifold, {
+      hole: L.square.hole,
+      halfX: args.halfX,
+      halfY: args.halfY,
+      span: args.square,
+      z0,
+      z1,
+    })
+    : plateHoles(Manifold, { ...args, z0, z1 }));
 
   if (L.basePattern && panelOpen) {
-    box = box.subtract(plateHoles(Manifold, { ...panelArgs, z0: 0, z1: L.base }));
+    const cut = plateCut(panelArgs, 0, L.base);
+    if (cut) box = box.subtract(cut);
   }
 
   if (L.notch) {
@@ -390,21 +470,33 @@ export async function buildFlush(input = {}) {
 
   let lid = Manifold.union([lidPlate, plugRing, ...nubs]);
   if (L.lidPattern && L.panel.lidUsable) {
-    lid = lid.subtract(plateHoles(Manifold, { ...lidPanelArgs, z0: H, z1: H + L.lidThickness }));
+    const cut = plateCut(lidPanelArgs, H, H + L.lidThickness);
+    if (cut) lid = lid.subtract(cut);
   }
 
-  const baseGrid = plateCounts(panelArgs);
-  const lidGrid = plateCounts(lidPanelArgs);
-  const baseCount = panelOpen ? baseGrid.count : 0;
-  const lidCount = L.panel.lidUsable ? lidGrid.count : 0;
-  const wallCount = 2 * countColumns(L.alongWidth, L.rows) + 2 * countColumns(L.alongDepth, L.rows);
+  // Square holes are counted cell by cell; a diamond layout is counted off the
+  // wall pair, which is staggered and clipped by the frame.
+  const wallCount = L.square
+    ? 2 * (L.square.width.n + L.square.depth.n) * L.square.vertical.n
+    : 2 * countColumns(L.alongWidth, L.rows) + 2 * countColumns(L.alongDepth, L.rows);
+  const squarePanelCount = (span) => (span && span.usable ? span.n * span.m : 0);
+  const baseCount = L.square
+    ? squarePanelCount(L.panel.base.square)
+    : (panelOpen ? plateCounts(panelArgs).count : 0);
+  const lidCount = L.square
+    ? squarePanelCount(L.panel.lid.square)
+    : (L.panel.lidUsable ? plateCounts(lidPanelArgs).count : 0);
 
   const baseOn = L.basePattern && panelOpen;
   const lidOn = L.lidPattern && L.panel.lidUsable;
-  const baseHalves = L.edgeHalves ? plateHalfCount(panelArgs) : 0;
-  const lidHalves = L.edgeHalves ? plateHalfCount(lidPanelArgs) : 0;
-  const wallHalves = wallHalfCount(L);
-  const edgeHalves = wallHalves + (baseOn ? baseHalves : 0) + (lidOn ? lidHalves : 0);
+  // A square grid has no half or quarter cells to report: every opening is whole
+  // and the frame is one of the pattern's own members.
+  let edgeHalves = 0;
+  if (!L.square && L.edgeHalves) {
+    const baseHalves = plateHalfCount(panelArgs);
+    const lidHalves = plateHalfCount(lidPanelArgs);
+    edgeHalves = wallHalfCount(L) + (baseOn ? baseHalves : 0) + (lidOn ? lidHalves : 0);
+  }
 
   // The lid is built where it seats and then lifted clear for export, so the two
   // files cannot share the rim plane. `lidInPlace` is kept for the fit checks.
@@ -431,10 +523,14 @@ export async function buildFlush(input = {}) {
       basePattern: baseOn,
       lidPattern: lidOn,
       rows: L.rows,
-      columnsWidth: L.alongWidth.columns,
-      columnsDepth: L.alongDepth.columns,
+      columnsWidth: L.square ? L.square.width.n : L.alongWidth.columns,
+      columnsDepth: L.square ? L.square.depth.n : L.alongDepth.columns,
       holeSize: L.holeSize,
-      strut: ((L.alongWidth.period - L.holeSize) + (L.alongDepth.period - L.holeSize)) / 2 / Math.SQRT2,
+      // A 45 degree diamond's member measures its width times root two across;
+      // a square grid's members are the width itself.
+      strut: L.square
+        ? (L.square.width.member + L.square.depth.member + L.square.vertical.member) / 3
+        : ((L.alongWidth.period - L.holeSize) + (L.alongDepth.period - L.holeSize)) / 2 / Math.SQRT2,
       grams: parts.reduce((a, p) => a + p.grams, 0),
       volumeMm3: parts.reduce((a, p) => a + p.volumeMm3, 0),
     },
@@ -445,9 +541,11 @@ export function flushFilenames(L) {
   const f = (n) => String(Math.round(n * 10) / 10);
   // The cut grid, a trimmed lid border and an anchored panel grid are all
   // different geometry at the same nominal size, so each gets its own name.
-  const style = `${L.style || 'flush'}${L.clipPattern ? '-cut' : ''}`
-    + `${L.lidBorder > 0 ? `-lb${f(L.lidBorder)}` : ''}`
-    + `${L.panelAnchor ? '-anchor' : ''}`;
+  const style = L.square
+    ? `square${L.lidBorder > 0 ? `-lb${f(L.lidBorder)}` : ''}`
+    : `${L.style || 'flush'}${L.clipPattern ? '-cut' : ''}`
+      + `${L.lidBorder > 0 ? `-lb${f(L.lidBorder)}` : ''}`
+      + `${L.panelAnchor ? '-anchor' : ''}`;
   const base = `${style}-${f(L.width)}x${f(L.depth)}-h${f(L.height)}-hole${f(L.holeSize)}`;
   return { box: `${base}-box.stl`, lid: `${base}-lid.stl` };
 }

@@ -1,0 +1,272 @@
+import { init, toBinarySTL } from './stl.mjs';
+import { buildFlush, flushFilenames } from './flush.mjs';
+
+const M = await init();
+const { Manifold } = M;
+
+let fails = 0;
+const check = (label, ok, detail = '') => {
+  console.log(`  ${ok ? 'PASS' : 'FAIL'}  ${label}${detail ? `  (${detail})` : ''}`);
+  if (!ok) fails++;
+};
+
+// Small cubes sit inside tight clearances without touching either face.
+const probe = (solid, x, y, z, size = 0.3) =>
+  solid.intersect(Manifold.cube(size, true).translate(x, y, z)).volume();
+const solidAt = (solid, x, y, z, size = 0.3) => probe(solid, x, y, z, size) > 0;
+
+// The run of open space either side of a point, along one axis. This is how the
+// window is measured: a square opening is a real square, not a slot or a taper.
+function openRun(solid, at, axis, limit = 30, step = 0.02) {
+  const [x, y, z] = at;
+  const dir = [axis === 'x' ? 1 : 0, axis === 'y' ? 1 : 0, axis === 'z' ? 1 : 0];
+  let lo = 0;
+  let hi = 0;
+  for (let d = step; d <= limit; d += step) {
+    const p = [x + dir[0] * d, y + dir[1] * d, z + dir[2] * d];
+    if (solidAt(solid, ...p, 0.04)) break;
+    hi = d;
+  }
+  for (let d = step; d <= limit; d += step) {
+    const p = [x - dir[0] * d, y - dir[1] * d, z - dir[2] * d];
+    if (solidAt(solid, ...p, 0.04)) break;
+    lo = d;
+  }
+  return lo + hi;
+}
+
+// Percent material along a line on a shared face — the measure that catches a
+// lattice joined only at its corners.
+function lineCoverage(solid, n, at) {
+  let hit = 0;
+  for (let i = 0; i <= n; i++) {
+    const [x, y, z] = at(i / n);
+    if (solidAt(solid, x, y, z, 0.12)) hit++;
+  }
+  return (hit / (n + 1)) * 100;
+}
+
+const ext = (b) => [b.max[0] - b.min[0], b.max[1] - b.min[1], b.max[2] - b.min[2]];
+
+async function verifySquare(params, name) {
+  const { parts, layout: L, stats, lidInPlace } = await buildFlush({ ...params, holeStyle: 'square' });
+  const box = parts.find((p) => p.id === 'box');
+  const lid = { ...parts.find((p) => p.id === 'lid'), manifold: lidInPlace };
+  const S = L.square;
+  const H = L.height;
+  console.log(`\n${name}: ${L.width} x ${L.depth} x ${L.height} mm, `
+    + `${stats.diamonds} openings (${S.width.n} x ${S.vertical.n} front, `
+    + `${S.depth.n} x ${S.vertical.n} side), ${S.hole.toFixed(2)} mm, `
+    + `${stats.grams.toFixed(1)} g`);
+
+  const be = ext(box.manifold.boundingBox());
+  check(`box is ${L.width} x ${L.depth} x ${H} mm`,
+    Math.abs(be[0] - L.width) < 0.01 && Math.abs(be[1] - L.depth) < 0.01
+    && Math.abs(be[2] - H) < 0.01,
+    be.map((n) => n.toFixed(1)).join(' x '));
+  check('both parts are closed solids', box.volumeMm3 > 0 && lid.volumeMm3 > 0);
+
+  // --- the grid on the walls ------------------------------------------------
+  const x0 = -L.innerHalfW + S.width.member + S.hole / 2;
+  const y0 = -L.innerHalfD + S.depth.member + S.hole / 2;
+  const z0 = L.zoneBottom + S.vertical.member + S.hole / 2;
+  const cell = (i, r) => ({
+    x: x0 + i * S.width.pitch,
+    y: y0 + r * S.depth.pitch,
+    z: z0 + r * S.vertical.pitch,
+  });
+
+  let open = 0;
+  let wanted = 0;
+  let widest = 0;
+  let tightest = Infinity;
+  for (let r = 0; r < S.vertical.n; r++) {
+    for (let i = 0; i < S.width.n; i++) {
+      const c = cell(i, r);
+      wanted++;
+      // Both wall pairs at once: a window that only goes through one is a pocket.
+      const front = !solidAt(box.manifold, c.x, L.halfD - L.wall / 2, c.z, 0.2);
+      const back = !solidAt(box.manifold, -c.x, -(L.halfD - L.wall / 2), c.z, 0.2);
+      const side = !solidAt(box.manifold, L.halfW - L.wall / 2, c.y, c.z, 0.2);
+      const farSide = !solidAt(box.manifold, -(L.halfW - L.wall / 2), -c.y, c.z, 0.2);
+      if (front && back && side && farSide) open++;
+      if (r === 0 && i === 0) {
+        // Measured through the middle of the wall, so the through-hole is seen as
+        // the square it is rather than as the mouth where it meets the faces.
+        widest = openRun(box.manifold, [c.x, L.halfD - L.wall / 2, c.z], 'x');
+        tightest = openRun(box.manifold, [c.x, L.halfD - L.wall / 2, c.z], 'z');
+      }
+    }
+  }
+  check('every window goes through both wall pairs', open === wanted, `${open}/${wanted}`);
+  check('a window is the square it was laid out as',
+    Math.abs(widest - S.hole) < 0.3 && Math.abs(tightest - S.hole) < 0.3,
+    `${widest.toFixed(2)} x ${tightest.toFixed(2)} mm against ${S.hole.toFixed(2)} laid out`);
+
+  // --- members and frame ----------------------------------------------------
+  const midZ = z0 + Math.floor(S.vertical.n / 2) * S.vertical.pitch;
+  let uprights = 0;
+  let uprightsWanted = 0;
+  for (let i = 0; i <= S.width.n; i++) {
+    // Every member, including the two that stand against the frame.
+    const x = x0 - S.hole / 2 - S.width.member / 2 + i * S.width.pitch;
+    uprightsWanted++;
+    if (solidAt(box.manifold, x, L.halfD - L.wall / 2, midZ, 0.2)) uprights++;
+  }
+  check('every upright is solid, including the two against the frame',
+    uprights === uprightsWanted, `${uprights}/${uprightsWanted}`);
+
+  let rails = 0;
+  let railsWanted = 0;
+  for (let r = 0; r <= S.vertical.n; r++) {
+    const z = z0 - S.hole / 2 - S.vertical.member / 2 + r * S.vertical.pitch;
+    railsWanted++;
+    if (solidAt(box.manifold, x0, L.halfD - L.wall / 2, z, 0.2)) rails++;
+  }
+  check('every rail is solid, top and bottom included',
+    rails === railsWanted, `${rails}/${railsWanted}`);
+
+  // The end members are the corner posts. If they were skipped the lattice would
+  // still be joined along the rails, so this is worth its own check.
+  check('the corner posts are the grid\'s own end members',
+    solidAt(box.manifold, L.innerHalfW - S.width.member / 2, L.halfD - L.wall / 2, midZ, 0.2)
+    && solidAt(box.manifold, -(L.innerHalfW - S.width.member / 2), L.halfD - L.wall / 2, midZ, 0.2),
+    `${S.width.member.toFixed(2)} mm wide`);
+
+  // --- the joints -----------------------------------------------------------
+  // A square grid meets the base and the rim through a full-width rail, so both
+  // boundary lines should be all material. A lattice hanging off its posts — the
+  // fault this pattern is meant not to have — would read near zero here.
+  const innerW = L.innerHalfW - 0.3;
+  const innerD = L.innerHalfD - 0.3;
+  const baseLine = lineCoverage(box.manifold, 240,
+    (t) => [-innerW + 2 * innerW * t, L.halfD - L.wall / 2, L.zoneBottom + 0.25]);
+  const rimLine = lineCoverage(box.manifold, 240,
+    (t) => [L.halfW - L.wall / 2, -innerD + 2 * innerD * t, L.zoneTop - 0.25]);
+  check('the base line is joined the whole way across',
+    baseLine > 95, `${baseLine.toFixed(0)}% material`);
+  check('the rim line is joined the whole way across',
+    rimLine > 95, `${rimLine.toFixed(0)}% material`);
+  check('the base and rim stay solid outside the grid',
+    solidAt(box.manifold, 0, L.halfD - L.wall / 2, L.zoneBottom - 0.6, 0.3)
+    && solidAt(box.manifold, 0, L.halfD - L.wall / 2, L.zoneTop + 0.6, 0.3));
+
+  // --- the panels -----------------------------------------------------------
+  for (const [which, panel, zPlane, target] of [
+    ['base', L.panel.base, L.base / 2, box],
+    ['lid', L.panel.lid, H + L.lidThickness / 2, lid],
+  ]) {
+    const span = panel.square;
+    if (!span || !span.usable) {
+      check(`${which} windows cut through`, false, 'panel declined the grid');
+      continue;
+    }
+    const px0 = -panel.halfX + span.sx + S.hole / 2;
+    const py0 = -panel.halfY + span.sy + S.hole / 2;
+    let holes = 0;
+    let wantedHoles = 0;
+    for (let r = 0; r < span.m; r++) {
+      for (let c = 0; c < span.n; c++) {
+        wantedHoles++;
+        const x = px0 + c * span.pitchX;
+        const y = py0 + r * span.pitchY;
+        if (!solidAt(target.manifold, x, y, zPlane, 0.2)) holes++;
+      }
+    }
+    check(`${which} windows cut through`, holes === wantedHoles, `${holes}/${wantedHoles}`);
+    // The border is what the wall or the plug ring stands on, so it has to be
+    // solid outside the grid as well as between the windows.
+    const border = L.halfW - panel.halfX;
+    check(`${which} keeps a solid border`,
+      solidAt(target.manifold, panel.halfX + span.sx / 2, 0, zPlane, 0.2)
+      && solidAt(target.manifold, 0, -(panel.halfY + span.sy / 2), zPlane, 0.2),
+      `${border.toFixed(2)} mm outside the grid`);
+    check(`${which} members are solid`,
+      solidAt(target.manifold, px0 + S.hole / 2 + span.sx / 2, py0, zPlane, 0.2));
+  }
+
+  // --- lid fit --------------------------------------------------------------
+  // The nubs are meant to load the plug, so drop them for the clearance test and
+  // check the interference separately — otherwise the closed lid reads as 6.5 mm3
+  // of overlap by design.
+  const clean = await buildFlush({ ...params, holeStyle: 'square', nubProud: 0 });
+  const cleanLid = clean.parts.find((p) => p.id === 'lid');
+  const cleanOverlap = box.manifold.intersect(cleanLid.manifold).volume();
+  check('lid with no nubs sits clear of the box', Math.abs(cleanOverlap) < 0.01,
+    `${Math.abs(cleanOverlap).toFixed(3)} mm3 overlap`);
+  if (L.nubProud > 0) {
+    const overlap = box.manifold.intersect(lid.manifold).volume();
+    check('nubs load the plug without jamming', overlap > 0.5 && overlap < 40,
+      `${overlap.toFixed(1)} mm3 interference`);
+    const nubZ = L.nubZ0 + L.nubHeight / 2;
+    check('nub stands out past the plug face',
+      probe(lid.manifold, L.plug.outerHalfW + L.nubProud / 2, 0, nubZ, 0.2) > 0);
+    // The dipped face is the release side, so its nub is deliberately left with
+    // nothing to bear on; the other three have to land on wall, not a window.
+    const bearing = (x, y) => probe(box.manifold, x, y, nubZ, 0.3) > 0;
+    check('nubs bear on solid wall, not a window',
+      bearing(L.halfW, 0) && bearing(-L.halfW, 0) && bearing(0, L.halfD),
+      'three faces, the dipped one excepted');
+  }
+
+  const overWall = L.halfD - L.wall / 2;
+  const lidOut = parts.find((p) => p.id === 'lid').manifold;
+  check('exported lid sits clear of the rim plane',
+    probe(lidOut, 0, overWall, H + L.lidClear / 2, 0.1) === 0
+    && probe(lidOut, 0, overWall, H + L.lidClear + 0.3, 0.1) > 0,
+    `${L.lidClear} mm above the rim`);
+
+  // Probe the plug's clearance below the nubs, which stand proud by design.
+  const gapProbe = L.innerHalfW - L.lidGap / 2;
+  const zClear = L.nubProud > 0
+    ? Math.max(H - L.plugDepth + 0.8, L.nubZ0 - 0.8)
+    : H - 1;
+  check('plug clears the bore on all sides',
+    probe(lid.manifold, gapProbe, 0, zClear, 0.1) === 0
+    && probe(box.manifold, gapProbe, 0, zClear, 0.1) === 0
+    && probe(lid.manifold, 0, L.innerHalfD - L.lidGap / 2, zClear, 0.1) === 0);
+
+  if (L.plugChamfer > 0) {
+    const zPlug = H - L.plugDepth / 2;
+    const oW = L.plug.outerHalfW;
+    const oD = L.plug.outerHalfD;
+    // A 45 degree chamfer of leg c removes the triangle within c of the corner, so
+    // the probe sits a fraction of c in rather than a fixed distance.
+    const inset = L.plugChamfer * 0.3;
+    check('plug corners are chamfered back',
+      [[1, 1], [1, -1], [-1, 1], [-1, -1]].every(([sx, sy]) =>
+        probe(lid.manifold, sx * (oW - inset), sy * (oD - inset), zPlug, 0.1) === 0),
+      `${L.plugChamfer.toFixed(1)} mm off each of the four`);
+    check('plug keeps its flats',
+      probe(lid.manifold, oW - 0.5, 0, zPlug, 0.3) > 0
+      && probe(lid.manifold, 0, oD - 0.5, zPlug, 0.3) > 0);
+  }
+
+  // --- STL round trip -------------------------------------------------------
+  const names = flushFilenames(L);
+  for (const part of [box, lid]) {
+    const stl = toBinarySTL(part.mesh, names[part.id]);
+    const tris = stl.readUInt32LE(80);
+    let signed = 0;
+    for (let t = 0; t < tris; t++) {
+      const o = 84 + t * 50 + 12;
+      const p = [0, 1, 2].map((k) => [
+        stl.readFloatLE(o + k * 12), stl.readFloatLE(o + k * 12 + 4), stl.readFloatLE(o + k * 12 + 8),
+      ]);
+      signed += (p[0][0] * (p[1][1] * p[2][2] - p[1][2] * p[2][1])
+        + p[0][1] * (p[1][2] * p[2][0] - p[1][0] * p[2][2])
+        + p[0][2] * (p[1][0] * p[2][1] - p[1][1] * p[2][0])) / 6;
+    }
+    check(`${part.id} STL is well formed`,
+      tris === (stl.length - 84) / 50 && Math.abs(signed - part.volumeMm3) < 1 && signed > 0,
+      `${tris} tris, ${(signed / 1000).toFixed(2)} cm3`);
+  }
+}
+
+await verifySquare({}, 'square 80');
+await verifySquare({ width: 100, depth: 60, height: 50 }, 'rectangular 100 x 60');
+await verifySquare({ width: 70, depth: 70, height: 80, holeSize: 10, strut: 2.5 }, 'tall, 10 mm windows');
+await verifySquare({ width: 60, depth: 60, height: 45, holeSize: 12, strut: 2 }, 'wide windows, 12 mm bridge');
+
+console.log(`\n${fails === 0 ? 'all checks passed' : `${fails} check(s) failed`}`);
+process.exit(fails ? 1 : 0);

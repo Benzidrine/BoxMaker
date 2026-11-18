@@ -49,14 +49,63 @@ export async function makeModel(shape, params) {
     };
   }
 
-  if (shape === 'flush' || shape === 'edge') {
-    const edge = shape === 'edge';
-    const { parts, layout: L, stats } = await buildFlush(edge ? { ...params, edgePattern: true } : params);
+  if (shape === 'flush' || shape === 'edge' || shape === 'square') {
+    const square = shape === 'square';
+    const edge = shape === 'edge' || square;
+    const build = square
+      ? { ...params, holeStyle: 'square' }
+      : (edge ? { ...params, edgePattern: true } : params);
+    const { parts, layout: L, stats } = await buildFlush(build);
     const names = flushFilenames(L);
     const panels = [stats.basePattern ? 'base' : null, stats.lidPattern ? 'lid' : null]
       .filter(Boolean);
     const perPanel = [stats.basePattern ? `${stats.baseDiamonds} base` : null,
       stats.lidPattern ? `${stats.lidDiamonds} lid` : null].filter(Boolean);
+    const shared = [
+      ['Box', `${f1(L.width)} x ${f1(L.depth)} x ${f1(L.height)} mm`],
+      ['Lid', `${f1(L.width)} x ${f1(L.depth)} mm, ${f1(L.plugDepth)} mm plug`],
+      ['Plug corners', L.plugChamfer > 0 ? `${f1(L.plugChamfer)} mm chamfer at 45 deg` : 'sharp'],
+      ['Lid border', `${f1(L.halfW - L.panel.lidHalfX)} mm, `
+        + `${L.lidBorder > 0 ? 'set' : 'the plug ring'}`],
+      // Two parts drawn meeting on a plane export as coincident surfaces, and a
+      // slicer then cannot tell which side of the contact is material.
+      ...(L.lidClear > 0
+        ? [['Lid seating', `${f2(L.lidClear)} mm above the rim in the download, so `
+          + 'the two parts share no surface']]
+        : []),
+    ];
+    if (square) {
+      const S = L.square;
+      return {
+        shape,
+        parts: parts.map((p) => ({
+          id: p.id,
+          label: p.label,
+          filename: names[p.id],
+          mesh: p.mesh,
+          grams: p.grams,
+        })),
+        summary: [
+          ...shared,
+          ['Wall / base', `${f1(L.wall)} / ${f1(L.base)} mm`],
+          // The opening is what the print has to span, so report it as the bridge
+          // it is rather than only as a size.
+          ['Openings', `${stats.diamonds} whole squares, ${f1(S.hole)} mm`
+            + ` (${stats.wallDiamonds} walls${perPanel.length ? `, ${perPanel.join(', ')}` : ''})`],
+          ['Members', `${f1(S.width.member)} wide, ${f1(S.vertical.member)} between rows`],
+          ['Bridge', `${f1(S.hole)} mm across the top edge of every opening`],
+          ['Grid', `${S.width.n} x ${S.vertical.n} on the front, `
+            + `${S.depth.n} x ${S.vertical.n} on the side, no part cells`],
+          ['Hole pattern', panels.length ? panels.join(' + ') : 'walls only'],
+          ['Grip nubs', L.nubProud > 0 ? `${f1(L.nubProud)} mm, four of them` : 'none'],
+          ['Finger dip', L.notch
+            ? `${f1(2 * L.notch.halfWidth)} wide, ${f1(L.notch.depth)} deep, flat bottom`
+              + `, ${f1(L.notch.border)} ring in the front rim`
+            : 'none'],
+          ['Material', `${f1(stats.grams)} g PLA`],
+        ],
+      };
+    }
     return {
       shape,
       parts: parts.map((p) => ({

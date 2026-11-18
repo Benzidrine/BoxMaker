@@ -347,3 +347,106 @@ export function countColumns(fl, rows) {
   for (let r = 0; r < rows; r++) n += fl.offsets(r).length;
   return n;
 }
+
+// --- square holes ----------------------------------------------------------
+// A square opening is not self-supporting: its top edge is a bridge across the
+// full width of the hole, where a 45 degree diamond's members all lean. So this
+// style is a different trade, not a different drawing of the same one, and the
+// thing to keep small is the opening.
+
+/**
+ * Fill each span with whole square openings: `n * hole + (n + 1) * strut`. The
+ * same member runs against the frame at both ends, so the frame reads as one of
+ * the pattern's own members rather than as a margin, every opening is whole, and
+ * nothing is left as a partial cell for a cut plane to slice into a stub.
+ *
+ * One opening size is shared by both wall pairs and both axes, or the cells stop
+ * being squares. The count in each direction is the one nearest the requested
+ * pitch, and the member absorbs whatever that leaves over.
+ */
+export function squareSpans({ spanW, spanD, spanZ, holeSize, strut }) {
+  const pitch = holeSize + strut;
+  const count = (span) => Math.max(1, Math.round((span - strut) / pitch));
+  const colsW = count(spanW);
+  const colsD = count(spanD);
+  const rows = count(spanZ);
+  const hole = Math.min(
+    (spanW - (colsW + 1) * strut) / colsW,
+    (spanD - (colsD + 1) * strut) / colsD,
+    (spanZ - (rows + 1) * strut) / rows,
+  );
+  if (!(hole > 1)) {
+    throw new Error(
+      `No room for ${holeSize} mm square holes in that span — `
+      + 'shrink the strut, the wall or the bands.',
+    );
+  }
+  const member = (span, n) => (span - n * hole) / (n + 1);
+  const axis = (n, m) => ({ n, member: m, pitch: hole + m });
+  return {
+    hole,
+    width: axis(colsW, member(spanW, colsW)),
+    depth: axis(colsD, member(spanD, colsD)),
+    vertical: axis(rows, member(spanZ, rows)),
+  };
+}
+
+/**
+ * Square cutters through all four walls as one solid. The grid is symmetric about
+ * each wall's centre line, so one quarter copied round by a half turn covers the
+ * other pair and the back.
+ */
+export function squareWallHoles(Manifold, L) {
+  const S = L.square;
+  const through = L.wall + 4;
+  const front = Manifold.cube([S.hole, through, S.hole], true);
+  const side = Manifold.cube([through, S.hole, S.hole], true);
+  const x0 = -L.innerHalfW + S.width.member + S.hole / 2;
+  const y0 = -L.innerHalfD + S.depth.member + S.hole / 2;
+  const cutters = [];
+  for (let r = 0; r < S.vertical.n; r++) {
+    const z = L.zoneBottom + S.vertical.member + S.hole / 2 + r * S.vertical.pitch;
+    for (let c = 0; c < S.width.n; c++) {
+      cutters.push(front.translate(x0 + c * S.width.pitch, L.halfD, z));
+    }
+    for (let c = 0; c < S.depth.n; c++) {
+      cutters.push(side.translate(L.halfW, y0 + c * S.depth.pitch, z));
+    }
+  }
+  if (!cutters.length) return null;
+  const quarter = Manifold.union(cutters);
+  return Manifold.union([quarter, quarter.rotate(0, 0, 180)]);
+}
+
+/** How the square openings fall across a panel's own border. */
+export function squarePanelSpan(halfX, halfY, hole, strut) {
+  const pitch = hole + strut;
+  const n = Math.max(1, Math.round((2 * halfX - strut) / pitch));
+  const m = Math.max(1, Math.round((2 * halfY - strut) / pitch));
+  const sx = (2 * halfX - n * hole) / (n + 1);
+  const sy = (2 * halfY - m * hole) / (m + 1);
+  return {
+    n, m, sx, sy, pitchX: hole + sx, pitchY: hole + sy,
+    // A member under a nozzle width is a hairline, so the panel declines the
+    // pattern rather than printing one.
+    usable: sx > 1 && sy > 1,
+  };
+}
+
+/** Square cutters through a horizontal panel. Whole cells inside its border. */
+export function squarePlateHoles(Manifold, { hole, halfX, halfY, span, z0, z1 }) {
+  // A missing or degenerate opening would hand the boolean a zero-size cube,
+  // which comes back as an empty solid rather than an error.
+  if (!(hole > 0.5) || !span || !span.usable) return null;
+  const prism = Manifold.cube([hole, hole, z1 - z0 + 4], true);
+  const x0 = -halfX + span.sx + hole / 2;
+  const y0 = -halfY + span.sy + hole / 2;
+  const zc = (z0 + z1) / 2;
+  const cutters = [];
+  for (let r = 0; r < span.m; r++) {
+    for (let c = 0; c < span.n; c++) {
+      cutters.push(prism.translate(x0 + c * span.pitchX, y0 + r * span.pitchY, zc));
+    }
+  }
+  return cutters.length ? Manifold.union(cutters) : null;
+}

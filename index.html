@@ -29,7 +29,7 @@
     overflow-y: auto;
   }
   h1 { font-size: 16px; margin: 0 0 12px; letter-spacing: -0.01em; }
-  .shapes { display: flex; gap: 6px; margin-bottom: 16px; }
+  .shapes { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 16px; }
   .shapes button {
     flex: 1; padding: 7px 8px; font: inherit; font-size: 12.5px; cursor: pointer;
     background: #f6f9f9; border: 1px solid var(--line); border-radius: 7px; color: #4b6167;
@@ -143,6 +143,19 @@ const EDGE_DEFAULTS = {
   basePattern: true, lidPattern: true, clipPattern: false, lidBorder: 0,
   panelAnchor: true,
 };
+// The same box with square windows. Every opening's top edge is a bridge across
+// its whole width — a diamond leans its members instead — so the opening is the
+// dial that matters here, and 8 mm is what spans on a 1.6 mm wall. The grid is
+// fitted with a member of the strut width against the frame on all four sides, so
+// every window is whole and the frame is one of the pattern's own members.
+const SQUARE_DEFAULTS = {
+  width: 80, depth: 80, height: 60, wall: 1.6, base: 1.6,
+  holeSize: 8, strut: 3, cornerPost: 0, bottomBand: 0, topBand: 2,
+  lidGap: 0.15, plugDepth: 5, plugChamfer: 0.5, nubProud: 0.35,
+  gripNotch: true, notchWidth: 26, notchDepth: 7, notchSlope: 60, notchBorder: 3,
+  basePattern: true, lidPattern: true, clipPattern: false, lidBorder: 0,
+  panelAnchor: true, holeStyle: 'square',
+};
 // The vase box: one extrusion bead for a wall, pleated because a single bead
 // cannot take a hard corner, with a cap that indexes on the teeth.
 const VASE_DEFAULTS = {
@@ -243,6 +256,36 @@ const SHAPES = {
       { key: 'strut', label: 'Strut (min)', min: 1.5, max: 9, step: 0.25 },
       { key: 'cornerPost', label: 'Corner post', min: 0, max: 8, step: 1 },
       { key: 'clipPattern', label: 'Cut the pattern instead of fitting it', type: 'check' },
+      { key: 'wall', label: 'Wall', min: 1.2, max: 4, step: 0.2 },
+      { key: 'base', label: 'Base', min: 1.2, max: 6, step: 0.2 },
+      { key: 'bottomBand', label: 'Bottom band', min: 0, max: 30, step: 1 },
+      { key: 'topBand', label: 'Rim band', min: 2, max: 30, step: 1 },
+      { key: 'lidBorder', label: 'Lid border (0 = plug ring)', min: 0, max: 14, step: 0.5 },
+      { key: 'plugDepth', label: 'Plug depth', min: 2, max: 15, step: 1 },
+      { key: 'plugChamfer', label: 'Plug corner chamfer', min: 0, max: 3, step: 0.5 },
+      { key: 'lidGap', label: 'Plug clearance', min: 0.05, max: 1, step: 0.05 },
+      { key: 'lidClear', label: 'Lid off the rim', min: 0, max: 1, step: 0.05 },
+      { key: 'nubProud', label: 'Grip nubs', min: 0, max: 1.2, step: 0.05 },
+      { key: 'notchWidth', label: 'Dip width', min: 0, max: 60, step: 1 },
+      { key: 'notchDepth', label: 'Dip depth', min: 0, max: 20, step: 0.5 },
+      { key: 'notchSlope', label: 'Dip flank angle', min: 20, max: 85, step: 5 },
+      { key: 'notchBorder', label: 'Dip border', min: 0, max: 12, step: 0.5 },
+    ],
+  },
+  square: {
+    short: 'Square box',
+    title: 'Box + flush lid, square windows',
+    note: 'The edge box with square windows instead of diamonds. Every opening is a plain square, so its top edge has to bridge its whole width — the one thing a 45&deg; diamond never asks a printer to do. That makes the opening the dial that matters, and it is the number to read back: 8&nbsp;mm is within what PLA will bridge at a 1.6&nbsp;mm wall, 12&nbsp;mm is where the middle starts to drop unsupported. The grid is fitted as whole cells with a member of the strut width against the frame on all four sides, so no window is cut in half and the lattice meets the base and the rim through its own horizontal members rather than through a bisected cell — which is why this pattern cannot hang off a band. Same lid, plug, nubs and finger dip as the edge box. Print the lid flipped, plate down. Downloads also land in <code>out/</code>.',
+    defaults: SQUARE_DEFAULTS,
+    fields: [
+      { key: 'basePattern', label: 'Windows in the base', type: 'check' },
+      { key: 'lidPattern', label: 'Windows in the lid', type: 'check' },
+      { key: 'gripNotch', label: 'Finger dip in the front rim', type: 'check' },
+      { key: 'width', label: 'Width (X)', min: 20, max: 160, step: 1 },
+      { key: 'depth', label: 'Depth (Y)', min: 20, max: 160, step: 1 },
+      { key: 'height', label: 'Box height', min: 30, max: 160, step: 1 },
+      { key: 'holeSize', label: 'Window (the bridge span)', min: 4, max: 22, step: 0.5 },
+      { key: 'strut', label: 'Member width', min: 1.5, max: 9, step: 0.25 },
       { key: 'wall', label: 'Wall', min: 1.2, max: 4, step: 0.2 },
       { key: 'base', label: 'Base', min: 1.2, max: 6, step: 0.2 },
       { key: 'bottomBand', label: 'Bottom band', min: 0, max: 30, step: 1 },

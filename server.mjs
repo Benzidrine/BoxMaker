@@ -31,7 +31,9 @@ const json = (res, code, body) => {
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, `http://localhost:${PORT}`);
   const params = Object.fromEntries(url.searchParams);
-  const shape = ['box', 'flush', 'edge', 'vase'].includes(params.shape) ? params.shape : 'cup';
+  const shape = ['box', 'flush', 'edge', 'square', 'vase'].includes(params.shape)
+    ? params.shape
+    : 'cup';
   delete params.shape;
   const partId = params.part;
   delete params.part;
