@@ -137,7 +137,7 @@ const FLUSH_DEFAULTS = {
 // wall loses a column and gets heavier.
 const EDGE_DEFAULTS = {
   width: 80, depth: 80, height: 60, wall: 1.6, base: 1.6,
-  holeSize: 11, strut: 3, cornerPost: 0, bottomBand: 0, topBand: 2,
+  holeSize: 11, strut: 3, cornerPost: 1, bottomBand: 0, topBand: 2,
   lidGap: 0.15, plugDepth: 5, plugChamfer: 0.5, nubProud: 0.35,
   gripNotch: true, notchWidth: 26, notchDepth: 7, notchSlope: 60, notchBorder: 3,
   basePattern: true, lidPattern: true, clipPattern: false, lidBorder: 0,
@@ -229,7 +229,7 @@ const SHAPES = {
   edge: {
     short: 'Edge box',
     title: 'Box + flush lid, lattice to the frame',
-    note: 'The flush box with the diamond pattern laid out as if the corner were not there and then <b>trimmed</b> by a 3&nbsp;mm corner post. The post is what keeps the corners clean: fitted tight to the frame the last diamond meets it at its tip, and the cut leaves a knife edge. Panels keep only the border the joint needs — the wall under the base, the plug ring under the lid. The four plug corners are chamfered, because a printed convex corner comes out oversize and binds in the bore before the flats touch. The lid border is the plug ring rather than the pattern, so it stays put when the strut narrows; <b>Lid border</b> overrides it and lets the lattice run over the ring. At a 1.6&nbsp;mm shell and 3&nbsp;mm struts it prints at about <b>40.7&nbsp;g</b>, against 53&nbsp;g for the flush box. <b>Cut the pattern instead of fitting it</b> drops the fitting step and lets the frame slice wherever the grid falls, so the ends show diamond fragments — lighter and more broken, and the ends go uneven on non-square walls. Print the lid flipped, plate down. Downloads also land in <code>out/</code>.',
+    note: 'The flush box with the diamond pattern laid out as if the corner were not there and then <b>trimmed</b> by a 1&nbsp;mm corner post. The post is what keeps the corners clean: fitted tight to the frame the last diamond meets it at its tip, and the cut leaves a knife edge. Panels keep only the border the joint needs — the wall under the base, the plug ring under the lid. The four plug corners are chamfered, because a printed convex corner comes out oversize and binds in the bore before the flats touch. The lid border is the plug ring rather than the pattern, so it stays put when the strut narrows; <b>Lid border</b> overrides it and lets the lattice run over the ring. At a 1.6&nbsp;mm shell and 3&nbsp;mm struts it prints at about <b>35&nbsp;g</b>, against 50&nbsp;g for the flush box. <b>Cut the pattern instead of fitting it</b> drops the fitting step and lets the frame slice wherever the grid falls, so the ends show diamond fragments — lighter and more broken, and the ends go uneven on non-square walls. Print the lid flipped, plate down. Downloads also land in <code>out/</code>.',
     defaults: EDGE_DEFAULTS,
     fields: [
       { key: 'basePattern', label: 'Diamonds in the base', type: 'check' },

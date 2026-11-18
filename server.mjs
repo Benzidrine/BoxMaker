@@ -5,6 +5,9 @@ import { toBinarySTL, openEdges } from './stl.mjs';
 import { makeModel, describe } from './models.mjs';
 
 const PORT = Number(process.env.PORT) || 4321;
+// Set BUILDER_ONLY=1 to serve the three-field builder at / instead of the full
+// tuning page — that is the whole app when the tool is deployed on its own.
+const BUILDER_ONLY = process.env.BUILDER_ONLY === '1';
 
 // The page asks for the mesh and the info separately for the same settings;
 // keep the last few builds so a slider change is only computed once.
@@ -34,8 +37,13 @@ const server = http.createServer(async (req, res) => {
   delete params.part;
 
   try {
-    if (url.pathname === '/' || url.pathname === '/index.html') {
-      const html = await readFile(new URL('./index.html', import.meta.url));
+    const page = url.pathname === '/builder' || url.pathname === '/builder.html'
+      || (BUILDER_ONLY && (url.pathname === '/' || url.pathname === '/index.html'))
+      ? './builder.html'
+      : (url.pathname === '/' || url.pathname === '/index.html' ? './index.html' : null);
+
+    if (page) {
+      const html = await readFile(new URL(page, import.meta.url));
       res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
       return res.end(html);
     }

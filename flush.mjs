@@ -71,7 +71,7 @@ export const EDGE_DEFAULTS = {
   base: 1.6,
   holeSize: 11,
   strut: 3,
-  cornerPost: 0,
+  cornerPost: 1,
   bottomBand: 0,
   topBand: 2,
   panelAnchor: true,

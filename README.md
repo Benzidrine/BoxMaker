@@ -11,8 +11,8 @@ for spiral vase mode. All generated from code, all verified geometrically.
 | Hinged lid | `out/box-80x80-h70-hole10-lid.stl` | 84 x 84 mm, snaps onto the hinge pin |
 | Flush box | `out/flush-80x80-h60-hole10-box.stl` | 80 x 80 x 60 mm, lattice in the walls *and* base |
 | Flush lid | `out/flush-80x80-h60-hole10-lid.stl` | 80 x 80 mm, lattice top, plug and four grip nubs |
-| Edge box | `out/edge-anchor-80x80-h60-hole11-box.stl` | 80 x 80 x 60 mm, the flush box with the lattice run out to the frame and the panel grid anchored; 38.1 g with its lid |
-| Edge lid | `out/edge-80x80-h60-hole11-lid.stl` | 80 x 80 mm, same plug and nubs, pattern out to the plug ring |
+| Edge box | `out/edge-anchor-80x80-h60-hole11-box.stl` | 80 x 80 x 60 mm, the flush box with the lattice run out to the frame and the panel grid anchored; 34.9 g with its lid |
+| Edge lid | `out/edge-anchor-80x80-h60-hole11-lid.stl` | 80 x 80 mm, same plug and nubs, pattern out to the plug ring |
 | Vase box | `out/vase-80x80-h60-p12.4-d4-sep-box.stl` | 80 x 80 x 60 mm, pleated wall of one 0.55 mm bead, spiral vase mode |
 | Vase cap | `out/vase-80x80-h60-p12.4-d4-sep-cap.stl` | 80 x 80 mm, a skirt that drops over the box; `-sep` means it is delivered clear of the box |
 
@@ -24,7 +24,8 @@ with the lid swung open, plus the lid flipped as it prints), `out/box-rect.png`
 plus the lid flipped), `out/page-flush.png` (the tuning page),
 `out/flush-front.png` (the dip seen square on), `out/edge.png` (the edge box),
 `out/edge-front.png` (its front elevation), `out/page-edge.png` (the page on the
-fourth style), `out/vase.png` (the vase box and cap, iso and straight down),
+fourth style), `out/page-builder.png` (the three-field builder), `out/vase.png`
+(the vase box and cap, iso and straight down),
 `out/vase-box.png` (the box alone, plan and one corner), `out/vase-cap.png` (the
 cap from below, showing the tongue), `out/page-vase.png` (the page on the fifth
 style), `out/zoom-walls.png`, `out/zoom-panel.png`, `out/zoom-edge.png` (the
@@ -41,6 +42,13 @@ dimension, a live preview, and a download button per part. Add
 `?shape=box&lid=closed` to the URL to land on the box with the lid shut.
 Every download is also written to `out/`.
 
+A second, smaller page does nothing but the edge box: `builder.html`, served at
+<http://localhost:4321/builder>. Three fields — width, depth and height — over the
+edge defaults, with a preview and the two STL downloads; everything else is fixed.
+A size is a bookmark (`?width=100&depth=80&height=60`), and `BUILDER_ONLY=1 node
+server.mjs` serves it at `/` instead of the tuning page, which is the whole app if
+the tool is deployed on its own.
+
 ## Without the browser
 
 ```
@@ -52,13 +60,13 @@ node export.mjs --shape=flush                # flush box + lid
 node export.mjs --shape=edge                 # edge box + lid
 node export.mjs --shape=vase                 # vase box + cap
 node preview.mjs                             # render out/preview.png
-node preview.mjs --box                       # render out/box.png
-node preview.mjs --flush                     # render out/flush.png
-node preview.mjs --edge                      # render out/edge.png
-node preview.mjs --vase                      # render out/vase.png
-node preview.mjs --vase --boxonly            # the box alone, plan and corner
-node preview.mjs --vase --capunder           # the cap from below, showing the tongue
-node preview.mjs --box --front --depth=60    # render the front face
+node preview.mjs --box --out=out/box.png     # render out/box.png
+node preview.mjs --flush --out=out/flush.png # render out/flush.png
+node preview.mjs --edge --out=out/edge.png   # render out/edge.png
+node preview.mjs --vase --out=out/vase.png   # render out/vase.png
+node preview.mjs --vase --boxonly --out=out/vase-box.png   # the box alone, plan and corner
+node preview.mjs --vase --capunder --out=out/vase-cap.png  # the cap from below, showing the tongue
+node preview.mjs --box --front --depth=60 --out=out/box-front.png   # render the front face
 node verify.mjs                              # cup checks
 node verify-box.mjs                          # hinged box, lid and hinge checks
 node verify-flush.mjs                        # flush box, lid, plug and nub checks
@@ -222,44 +230,51 @@ plug, the same four grip nubs, the same finger dip and its 3 mm ring, the same
 3 mm rim band under the lid.
 
 What goes is the margin. The flush box keeps a 4 mm post at each corner and a 7 mm
-border round the base and the lid; the edge box keeps a 3 mm post and, on the
+border round the base and the lid; the edge box keeps a 1 mm post and, on the
 panels, only the 1.6 mm of wall the base sits under and the 3.4 mm the lid's plug
-ring needs. That takes the box from 53.1 g to 40.8 g (28.2 box + 12.6 lid), 23%
-less, with a 1.6 mm shell and 11 mm diamonds — five columns a wall, the same
-rhythm as the flush box, 177 holes against its 164. The base keeps 41 and the lid
-28, the wider lid border being what the plug ring costs.
+ring needs. That takes the box from 49.7 g to 34.9 g (23.1 box + 11.7 lid), 30%
+less, with a 1.6 mm shell and a 10.7 mm wall diamond — six columns a wall and eight
+rows, 298 diamonds against the flush box's 238 (176 of them in the walls, 61 in the
+base and 61 in the lid).
 
-The 3 mm post is not a leftover — it is what stops the corners looking chewed.
-Fitting the lattice to the cut plane puts the last diamond's tip exactly on it,
-and the frame then slices that diamond into a wedge with no thickness at all,
-which is why the first version of this box had knife edges at every corner.
-Laying the grid out as if the corner were not there and trimming it 3 mm in makes
-the frame meet the diamonds across the middle of a chord instead: the opening
-where a hole reaches the post is 5.4 mm at its narrowest, and what is left at the
-corner is 4.6 mm of solid — the post plus the wall. A closing
-half diamond that would only graze the trim line is dropped rather than cut into a
-nick, which is what happens once the holes are small.
+The post is not a leftover — it is what stops the corners looking chewed. Fitting
+the lattice to the cut plane puts the last diamond's tip exactly on it, and the
+frame then slices that diamond into a wedge with no thickness at all, which is why
+the first version of this box had knife edges at every corner. Laying the grid out
+as if the corner were not there and trimming it by the post makes the frame meet
+the diamonds across the middle of a chord instead: at 1 mm the narrowest opening
+where a hole reaches the frame is 16.4 mm, and what is left at the corner is
+2.6 mm of solid — the post plus the wall. A closing half diamond that would only
+graze the trim line is dropped rather than cut into a nick, which is what happens
+once the holes are small.
+
+The post also re-fits the pattern, because the zone it leaves is what the columns
+and rows are counted against. Set it and measure the pair: 0 mm gives a 11.1 mm
+diamond in 7 rows and 35.8 g, **1 mm gives 10.7 mm in 8 rows and 34.9 g**, 3 mm
+gives 9.9 mm in 8 rows and 37.8 g. The thinnest post is therefore not the lightest
+part — one more row of diamonds takes out more material than the post puts back.
 
 If the fitting step itself is what you want gone, the edge shape has a switch for
 it: "Cut the pattern instead of fitting it" (`clipPattern: true`, or
 `node verify-flush.mjs --edge --clip`). The grid is then laid at its own spacing
 from the centre and the frame slices it wherever it lands, so the ends show
 fragments of diamonds instead of a stride that has been widened to close exactly.
-At the default size that is 190 holes and 38.9 g (27.5 box + 11.4 lid) against
-177 and 40.8 g, and the cut mouths stay a real chord — 6.0 mm at the narrowest,
-no knife wedges. What it costs is evenness: the ends land wherever they land, so
-on a 120 x 55 wall the full rows stop 4.6 mm short of the frame and leave a solid
-patch there, and on a 60 x 60 x 90 with 7 mm holes 1.2 mm. Square walls near a
-whole number of periods come out even; anything else shows the remainder. Exports
-in this mode are named `edge-cut-...` so they cannot overwrite the fitted part.
+At the default size that is 278 diamonds and 36.4 g (24.7 box + 11.7 lid) against
+298 and 34.9 g, and the cut mouths stay a real chord rather than a knife wedge.
+What it costs is evenness: the ends land wherever they land, so on a 120 x 55 wall
+the full rows stop 4.6 mm short of the frame and leave a solid patch there, and on
+a 60 x 60 x 90 with 7 mm holes 1.2 mm. Square walls near a whole number of periods
+come out even; anything else shows the remainder. Exports in this mode are named
+`edge-cut-...` so they cannot overwrite the fitted part.
 
-Diamond size is the real dial here, and it is quantised by the column count. At
-11 mm the wall carries five columns and the box is 40.8 g; at 12 mm it drops to
-four, the space goes into 4.9 mm struts and the part jumps to 45.1 g. The lightest
-setting is 15.5 mm at 36.6 g, but four columns means windows wide enough to see
-straight through the box to the opposite wall's lattice, and the pattern then
-reads as a net rather than as diamonds — `out/edge-holes.png` puts the three side
-by side. A 2 mm shell instead of 1.6 is 47.4 g.
+Diamond size is the real dial here, but it acts through the column count rather
+than directly. The wall's diamond is whatever the fitted span leaves over, so
+asking for 12 mm instead of 11 returns a 10.7 mm hole and an identical part. What
+moves the part is a request wide enough to change the count: 15.5 mm drops the
+grid to six rows and 190 diamonds, and the pair falls to 30.1 g. The catch is the
+same as ever — windows that wide let you see straight through the box to the
+opposite wall's lattice, and the pattern reads as a net rather than as diamonds.
+Going the other way, a 2 mm shell instead of 1.6 is 39.5 g.
 
 ## How the lattice is built
 
@@ -301,26 +316,26 @@ pitch inside the bands, so their openings never reach those faces. Let them reac
 and the halves' mouths merge with them into one continuous slot, which leaves the
 band with nothing to hold — the lattice then hangs off the two corner posts, and
 no border or thicker band fixes it, because the material is missing rather than
-badly proportioned. Measured on the band lines: 30-31% of the line is material,
+badly proportioned. Measured on the band lines: 32-33% of the line is material,
 which is the member between each pair of halves; with the mouths merged it is 0%.
 
 Because the band supplies the half and the rows are held clear, the border needs
 no extra thickness of its own — the 2 mm rim band and the 1.6 mm base are what you
 asked for, and the half diamond is cut into them.
 
-The 80x80x60 edge pair is 35.8 g (24.0 box + 11.7 lid) on this layout.
+The 80x80x60 edge pair is 34.9 g (23.1 box + 11.7 lid) on this layout.
 
 The corner posts are the largest solid left, and narrowing them does not trade
 linearly. Every wall is sized to a whole number of diamonds, so between 7 mm and
 5 mm the spacing has to widen, the pattern loses a diamond, and the panels coarsen
 with the wall period — the part gets *heavier* (58.7 g to 60.0 g on the flush
 box). At 4 mm each face picks up a fifth column instead. Four is the widest post
-that still buys that column, which is why it is the default: it leaves 6 mm of
-solid at each corner (a 4 mm post plus the 2 mm wall) and reaching 2 mm saves only
-another 0.2 g while halving the corner material. The edge style trims at 3 mm
-instead: its grid is laid out as if there were no post, so the post narrows the
-pattern rather than re-fitting it, and 3 mm is what turns a diamond's tangent tip
-into a chord the frame can cut cleanly.
+that still buys that column, which is why it is the flush box's default: it leaves
+6 mm of solid at each corner (a 4 mm post plus the 2 mm wall) and reaching 2 mm
+saves only another 0.2 g while halving the corner material. The edge style trims
+by its own post instead — 1 mm by default: its grid is laid out as if there were no
+post, so the post narrows the pattern rather than re-fitting it, and even 1 mm is
+enough to turn a diamond's tangent tip into a chord the frame can cut cleanly.
 
 One knock-on: the flush lid's grip nubs used to sit low on the plug, where the
 lattice's new top row now cuts the wall away for most of their width (nub
