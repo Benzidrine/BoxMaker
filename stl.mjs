@@ -4,7 +4,12 @@ let top = null;
 
 export async function init() {
   if (top) return top;
-  const wasm = await Module();
+  // A browser build inlines the wasm and hands it over as bytes; in Node the glue
+  // locates its own copy next to the package. Same module either way, so the page
+  // and the server cannot drift apart.
+  const wasm = await Module(globalThis.MANIFOLD_WASM
+    ? { wasmBinary: globalThis.MANIFOLD_WASM }
+    : {});
   wasm.setup();
   top = wasm;
   return top;
@@ -43,9 +48,13 @@ export function openEdges(mesh) {
 export function toBinarySTL(mesh, name = '') {
   const { triVerts, vertProperties, numProp } = mesh;
   const triCount = triVerts.length / 3;
-  const buf = Buffer.alloc(84 + triCount * 50);
-  buf.write(`cupholder ${name}`.slice(0, 79), 0, 80, 'ascii');
-  buf.writeUInt32LE(triCount, 80);
+  // A Uint8Array with an explicit DataView rather than a Buffer, so the same
+  // writer serves the server and the in-browser build and the bytes match.
+  const bytes = new Uint8Array(84 + triCount * 50);
+  const view = new DataView(bytes.buffer);
+  const header = `cupholder ${name}`.slice(0, 79);
+  for (let i = 0; i < header.length; i++) bytes[i] = header.charCodeAt(i);
+  view.setUint32(80, triCount, true);
 
   const v = (i, k) => vertProperties[i * numProp + k];
   let o = 84;
@@ -66,11 +75,11 @@ export function toBinarySTL(mesh, name = '') {
 
     const facets = [nx, ny, nz, ax, ay, az, bx, by, bz, cx, cy, cz];
     for (let i = 0; i < 12; i++) {
-      buf.writeFloatLE(facets[i], o);
+      view.setFloat32(o, facets[i], true);
       o += 4;
     }
-    buf.writeUInt16LE(0, o);
+    view.setUint16(o, 0, true);
     o += 2;
   }
-  return buf;
+  return bytes;
 }

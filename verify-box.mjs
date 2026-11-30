@@ -190,12 +190,15 @@ async function verifyBox(params, name) {
   const names = boxFilenames(L);
   for (const part of [box, lid]) {
     const stl = toBinarySTL(part.mesh, names[part.id]);
-    const tris = stl.readUInt32LE(80);
+    const dv = new DataView(stl.buffer, stl.byteOffset, stl.byteLength);
+    const tris = dv.getUint32(80, true);
     let signed = 0;
     for (let t = 0; t < tris; t++) {
       const o = 84 + t * 50 + 12;
       const p = [0, 1, 2].map((k) => [
-        stl.readFloatLE(o + k * 12), stl.readFloatLE(o + k * 12 + 4), stl.readFloatLE(o + k * 12 + 8),
+        dv.getFloat32(o + k * 12, true),
+        dv.getFloat32(o + k * 12 + 4, true),
+        dv.getFloat32(o + k * 12 + 8, true),
       ]);
       signed += (p[0][0] * (p[1][1] * p[2][2] - p[1][2] * p[2][1])
         + p[0][1] * (p[1][2] * p[2][0] - p[1][0] * p[2][2])

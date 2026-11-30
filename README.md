@@ -53,6 +53,35 @@ A size is a bookmark (`?width=100&depth=80&height=60`), and `BUILDER_ONLY=1 node
 server.mjs` serves it at `/` instead of the tuning page, which is the whole app if
 the tool is deployed on its own.
 
+### The box builder as one file
+
+`box.html` is that same three-field builder with nothing to host: a single file
+that builds every box **in the browser**. Manifold's glue and its wasm are inlined
+as bytes, so the page fetches no geometry at all — it works from a static host,
+from a USB stick, or straight off the disk over `file://`.
+
+```
+node build-box.mjs        # regenerate box.html from the modules
+node serve-static.mjs     # preview it the way a host would: localhost:4322/box.html
+```
+
+It is generated, not written by hand: `box-template.html` holds the page and
+`build-box.mjs` inlines `lattice.mjs`, `flush.mjs` and `stl.mjs` with only their
+`import`/`export` keywords removed, so the in-page build cannot drift from the
+server's. The generator refuses to write the file unless the bundle it just built
+produces a closed 80x80x60 box — 5,756 + 1,424 triangles and 34.9 g, the same
+figures the server reports.
+
+That shared code is why `stl.mjs` returns a `Uint8Array` with an explicit
+`DataView` instead of a `Buffer`, and why `init()` takes the wasm from
+`globalThis.MANIFOLD_WASM` when it is set: those two lines are the whole
+difference between the Node and browser paths.
+
+Where to put it: any static host will do — GitHub Pages, a Netlify drag-and-drop,
+Cloudflare Pages, an S3 bucket — with nothing to configure and no server to keep
+alive. The only external dependency left is three.js for the 3D preview; if the
+CDN does not load, the page says so and the STL downloads still work.
+
 ## Without the browser
 
 ```
@@ -80,6 +109,8 @@ node verify-flush.mjs --edge                 # the same checks on the edge box
 node verify-square.mjs                       # square windows: size, members, joints, lid fits
 node verify-vase.mjs                         # vase box: one bead, floor, folds, tongue fit
 node verify-parts.mjs out/vase-...-box.stl out/vase-...-cap.stl   # the exported pair
+node build-box.mjs                           # rebuild box.html, checking the bundle it makes
+node serve-static.mjs                        # preview the static page on :4322
 node elevation.mjs out/edge-...-box.stl      # one wall of a part, dead flat, nothing behind it
 node elevation.mjs out/edge-...-box.stl --side   # the same for the side wall
 node elevation.mjs out/square-...-box.stl --back  # the dipped wall: the finger dip is on -Y

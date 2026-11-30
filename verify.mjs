@@ -62,12 +62,17 @@ check(`all ${expected} struts intact`, solidStruts === expected, `${solidStruts}
 // Round-trip through the binary STL writer: the file must hold every triangle
 // and enclose the same volume the CSG solid reports.
 const stl = toBinarySTL(cup.getMesh(), 'verify');
-const facets = stl.readUInt32LE(80);
+const dv = new DataView(stl.buffer, stl.byteOffset, stl.byteLength);
+const facets = dv.getUint32(80, true);
 check('STL declares its triangle count', facets === (stl.length - 84) / 50, `${facets} tris, ${stl.length} bytes`);
 let signed = 0;
 for (let t = 0; t < facets; t++) {
   const o = 84 + t * 50 + 12;
-  const p = [0, 1, 2].map((k) => [stl.readFloatLE(o + k * 12), stl.readFloatLE(o + k * 12 + 4), stl.readFloatLE(o + k * 12 + 8)]);
+  const p = [0, 1, 2].map((k) => [
+    dv.getFloat32(o + k * 12, true),
+    dv.getFloat32(o + k * 12 + 4, true),
+    dv.getFloat32(o + k * 12 + 8, true),
+  ]);
   signed += (p[0][0] * (p[1][1] * p[2][2] - p[1][2] * p[2][1])
     + p[0][1] * (p[1][2] * p[2][0] - p[1][0] * p[2][2])
     + p[0][2] * (p[1][0] * p[2][1] - p[1][1] * p[2][0])) / 6;

@@ -1,0 +1,455 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Diamond box builder</title>
+<style>
+  :root {
+    --ink: #1f2b2e;
+    --muted: #61777c;
+    --line: #d6dfe1;
+    --accent: #3f7d86;
+    --bg: #eef2f3;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    min-height: 100vh;
+    font: 14px/1.45 ui-sans-serif, system-ui, "Segoe UI", Roboto, sans-serif;
+    color: var(--ink);
+    background: var(--bg);
+  }
+  header { padding: 22px 24px 0; max-width: 1180px; margin: 0 auto; }
+  h1 { font-size: 19px; margin: 0 0 4px; letter-spacing: -0.01em; }
+  .sub { margin: 0; color: var(--muted); font-size: 13px; max-width: 62ch; }
+  main {
+    display: grid;
+    grid-template-columns: 340px 1fr;
+    gap: 16px;
+    padding: 18px 24px 26px;
+    max-width: 1180px;
+    margin: 0 auto;
+    align-items: start;
+  }
+  .panel { background: #fff; border: 1px solid var(--line); border-radius: 11px; }
+  .controls { padding: 18px 18px 20px; }
+  .presets { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 16px; }
+  .presets button {
+    padding: 5px 9px; font: inherit; font-size: 12px; cursor: pointer;
+    background: #f6f9f9; border: 1px solid var(--line); border-radius: 6px; color: #4b6167;
+  }
+  .presets button:hover { background: #eef4f5; }
+  .presets button.active { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+  .field { margin-bottom: 14px; }
+  .field-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+  .field label { font-size: 13px; color: #3c4f53; }
+  .field input[type=number] {
+    width: 74px; padding: 3px 6px; text-align: right; font: inherit; font-size: 13px;
+    border: 1px solid var(--line); border-radius: 5px; color: var(--ink); background: #fbfcfc;
+  }
+  .field input[type=number]:focus { outline: 2px solid #bfd6da; border-color: var(--accent); }
+  input[type=range] { width: 100%; margin: 6px 0 0; accent-color: var(--accent); }
+  .unit { color: var(--muted); font-size: 11px; }
+  hr { border: 0; border-top: 1px solid var(--line); margin: 16px 0; }
+  .stats { display: grid; grid-template-columns: auto 1fr; gap: 5px 12px; font-size: 12.5px; margin: 0; }
+  .stats dt { color: var(--muted); }
+  .stats dd { margin: 0; font-variant-numeric: tabular-nums; }
+  .actions { display: grid; gap: 7px; margin-top: 16px; }
+  a.dl {
+    padding: 9px 12px; border-radius: 7px; font: inherit; font-size: 13px; font-weight: 600;
+    text-align: center; text-decoration: none; background: var(--accent); color: #fff;
+  }
+  a.dl:hover { background: #356a72; }
+  a.dl.secondary { background: #fff; color: var(--accent); border: 1px solid var(--accent); }
+  a.dl.secondary:hover { background: #f2f8f9; }
+  .note { color: var(--muted); font-size: 11.5px; margin: 14px 0 0; line-height: 1.5; }
+  .err { color: #a63c2c; font-size: 12.5px; margin: 10px 0 0; display: none; }
+  .viewer-wrap { position: relative; overflow: hidden; min-height: 460px; height: calc(100vh - 128px); }
+  #viewer { position: absolute; inset: 0; background: radial-gradient(120% 90% at 50% 20%, #fbfdfd 0%, #e6edef 60%, #dde5e7 100%); }
+  #viewer canvas { display: block; }
+  .views { position: absolute; right: 14px; top: 14px; display: flex; gap: 6px; }
+  .views button {
+    padding: 6px 11px; font: inherit; font-size: 12px; cursor: pointer; border-radius: 6px;
+    background: rgba(255,255,255,.86); border: 1px solid var(--line); color: #43585d;
+  }
+  .views button:hover { background: #fff; }
+  .badge {
+    position: absolute; left: 14px; bottom: 14px; font-size: 12px; color: var(--muted);
+    background: rgba(255,255,255,.82); border: 1px solid var(--line); border-radius: 7px;
+    padding: 7px 11px; backdrop-filter: blur(4px);
+  }
+  .badge b { color: var(--ink); font-variant-numeric: tabular-nums; }
+  .fallback {
+    position: absolute; inset: 0; display: grid; place-items: center;
+    text-align: center; color: var(--muted); padding: 40px;
+  }
+  @media (max-width: 820px) {
+    header, main { padding-left: 14px; padding-right: 14px; }
+    main { grid-template-columns: 1fr; }
+    .viewer-wrap { height: 58vh; min-height: 340px; order: -1; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <h1>Diamond box builder</h1>
+  <p class="sub">A printable box with a diamond lattice through the walls, the base and the lid.
+    Set the outside size — the pattern re-fits itself to whatever you choose. Comes as two parts:
+    the box and a flush lid that grips the bore. Everything is generated in this page; nothing is
+    uploaded and no server is involved.</p>
+</header>
+
+<main>
+  <section class="panel controls">
+    <div class="presets" id="presets"></div>
+    <div id="fields"></div>
+    <hr>
+    <dl class="stats" id="stats"></dl>
+    <p class="err" id="err"></p>
+    <div class="actions" id="actions"></div>
+    <p class="note">Print the lid flipped, plate down. The lid sits a hair off the rim in the
+      download so the two files never share a surface.</p>
+  </section>
+
+  <section class="panel viewer-wrap">
+    <div id="viewer"></div>
+    <div class="views" id="views">
+      <button data-view="iso" type="button">Iso</button>
+      <button data-view="front" type="button">Front</button>
+      <button data-view="top" type="button">Top</button>
+      <button id="lid" type="button">Lid down</button>
+    </div>
+    <div class="badge" id="badge">starting…</div>
+  </section>
+</main>
+
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://unpkg.com/three@0.170.0/build/three.module.js",
+    "three/addons/": "https://unpkg.com/three@0.170.0/examples/jsm/"
+  }
+}
+</script>
+
+<!-- Geometry: the Manifold wasm, its glue, and the lattice modules, all inlined so
+     this file needs no server and no second request. -->
+<script type="module">
+/*__BUNDLE__*/
+
+globalThis.BoxKit = {
+  ready: init(),
+  buildFlush,
+  flushFilenames,
+  toBinarySTL,
+  openEdges,
+};
+</script>
+
+<script type="module">
+const Kit = globalThis.BoxKit;
+const { buildFlush, flushFilenames, toBinarySTL, openEdges } = Kit;
+
+const FIELDS = [
+  { key: 'width', label: 'Width (X)', min: 20, max: 160, step: 1, value: 80 },
+  { key: 'depth', label: 'Depth (Y)', min: 20, max: 160, step: 1, value: 80 },
+  { key: 'height', label: 'Height', min: 30, max: 160, step: 1, value: 60 },
+];
+const PRESETS = [
+  { label: '60 x 60 x 40', width: 60, depth: 60, height: 40 },
+  { label: '80 x 80 x 60', width: 80, depth: 80, height: 60 },
+  { label: '100 x 80 x 60', width: 100, depth: 80, height: 60 },
+  { label: '120 x 120 x 80', width: 120, depth: 120, height: 80 },
+];
+
+const urlParams = new URLSearchParams(location.search);
+const values = {};
+for (const f of FIELDS) {
+  const raw = Number(urlParams.get(f.key));
+  values[f.key] = Number.isFinite(raw) && urlParams.get(f.key) !== null
+    ? Math.min(f.max, Math.max(f.min, raw))
+    : f.value;
+}
+
+const fieldsEl = document.getElementById('fields');
+const presetsEl = document.getElementById('presets');
+const statsEl = document.getElementById('stats');
+const actionsEl = document.getElementById('actions');
+const errEl = document.getElementById('err');
+const badgeEl = document.getElementById('badge');
+const lidBtn = document.getElementById('lid');
+
+for (const f of FIELDS) {
+  const wrap = document.createElement('div');
+  wrap.className = 'field';
+  wrap.innerHTML = `
+    <div class="field-head">
+      <label for="r-${f.key}">${f.label} <span class="unit">mm</span></label>
+      <input type="number" id="n-${f.key}" min="${f.min}" max="${f.max}" step="${f.step}">
+    </div>
+    <input type="range" id="r-${f.key}" min="${f.min}" max="${f.max}" step="${f.step}">`;
+  fieldsEl.appendChild(wrap);
+
+  const range = wrap.querySelector(`#r-${f.key}`);
+  const number = wrap.querySelector(`#n-${f.key}`);
+  const push = (v, from) => {
+    const n = Math.min(f.max, Math.max(f.min, Number(v)));
+    if (!Number.isFinite(n)) return;
+    values[f.key] = n;
+    if (from !== range) range.value = n;
+    if (from !== number) number.value = n;
+    paintPresets();
+    schedule();
+  };
+  range.addEventListener('input', () => push(range.value, range));
+  number.addEventListener('input', () => push(number.value, number));
+  range.value = values[f.key];
+  number.value = values[f.key];
+}
+
+function paintPresets() {
+  for (const b of presetsEl.children) {
+    b.classList.toggle('active',
+      Number(b.dataset.w) === values.width
+      && Number(b.dataset.d) === values.depth
+      && Number(b.dataset.h) === values.height);
+  }
+}
+
+for (const preset of PRESETS) {
+  const b = document.createElement('button');
+  b.type = 'button';
+  b.textContent = preset.label;
+  b.dataset.w = preset.width;
+  b.dataset.d = preset.depth;
+  b.dataset.h = preset.height;
+  b.addEventListener('click', () => {
+    for (const f of FIELDS) {
+      values[f.key] = preset[f.key];
+      document.getElementById(`r-${f.key}`).value = values[f.key];
+      document.getElementById(`n-${f.key}`).value = values[f.key];
+    }
+    paintPresets();
+    schedule();
+  });
+  presetsEl.appendChild(b);
+}
+
+let timer = null;
+let building = false;
+let queued = false;
+let current = null;
+let lidOpen = urlParams.get('lid') === 'up';
+
+function schedule() {
+  if (building) { queued = true; return; }
+  clearTimeout(timer);
+  timer = setTimeout(rebuild, 160);
+}
+
+const f1 = (n) => (Math.round(n * 10) / 10).toFixed(1);
+
+async function rebuild() {
+  building = true;
+  queued = false;
+  const started = performance.now();
+  try {
+    await Kit.ready;
+    const { parts, layout: L, stats } = await buildFlush({
+      edgePattern: true,
+      width: values.width,
+      depth: values.depth,
+      height: values.height,
+    });
+    const names = flushFilenames(L);
+    const files = parts.map((p) => {
+      const holes = openEdges(p.mesh);
+      if (holes.open || holes.over) {
+        throw new Error(`${names[p.id]}: ${holes.open} open edges — try another size.`);
+      }
+      return {
+        id: p.id,
+        label: p.label,
+        buffer: toBinarySTL(p.mesh, names[p.id]),
+        filename: names[p.id],
+        triangles: p.mesh.triVerts.length / 3,
+      };
+    });
+    current = { files, info: { triangles: files.reduce((a, f) => a + f.triangles, 0) } };
+    errEl.style.display = 'none';
+    statsEl.innerHTML = [
+      ['Box', `${f1(L.width)} x ${f1(L.depth)} x ${f1(L.height)} mm`],
+      ['Lid', `${f1(L.width)} x ${f1(L.depth)} mm, ${f1(L.plugDepth)} mm plug`],
+      ['Wall / base', `${f1(L.wall)} / ${f1(L.base)} mm`],
+      ['Diamonds', `${stats.diamonds} (${stats.wallDiamonds} walls, `
+        + `${stats.baseDiamonds} base, ${stats.lidDiamonds} lid)`],
+      ['Corner posts', `${f1(L.cornerPost)} mm, trimming the lattice`],
+      ['Wall diamond', `${f1(L.wallHoleSize)} mm, to hold the ${f1(L.strut)} mm strut`],
+      ['Wall rows', `${L.rows} rows between half diamonds at both bands`],
+      ['Material', `${f1(stats.grams)} g PLA`],
+    ].map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('');
+    renderActions();
+    paint();
+    badgeEl.innerHTML = `<b>${current.info.triangles.toLocaleString()}</b> triangles · `
+      + `<b>${stats.grams.toFixed(1)} g</b> PLA · built in `
+      + `<b>${((performance.now() - started) / 1000).toFixed(2)}s</b>`;
+  } catch (err) {
+    errEl.textContent = err.message;
+    errEl.style.display = 'block';
+    badgeEl.textContent = 'no model';
+    console.error(err.stack || err);
+  } finally {
+    building = false;
+    if (queued) rebuild();
+  }
+}
+
+let urls = [];
+
+function renderActions() {
+  for (const u of urls) URL.revokeObjectURL(u);
+  urls = [];
+  actionsEl.innerHTML = '';
+  current.files.forEach((file, i) => {
+    const url = URL.createObjectURL(new Blob([file.buffer], { type: 'model/stl' }));
+    urls.push(url);
+    const a = document.createElement('a');
+    a.className = i === 0 ? 'dl' : 'dl secondary';
+    a.href = url;
+    a.download = file.filename;
+    a.textContent = `Download ${file.label.toLowerCase()} STL`;
+    actionsEl.appendChild(a);
+  });
+}
+
+// --- viewer ---------------------------------------------------------------
+let paint = () => {};
+let setView = () => {};
+
+try {
+  const THREE = await import('three');
+  const { OrbitControls } = await import('three/addons/controls/OrbitControls.js');
+  const { STLLoader } = await import('three/addons/loaders/STLLoader.js');
+  const host = document.getElementById('viewer');
+
+  const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+  renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+  host.appendChild(renderer.domElement);
+
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera(34, 1, 1, 8000);
+  camera.up.set(0, 0, 1); // the model is Z-up, like the printer
+  const controls = new OrbitControls(camera, renderer.domElement);
+  controls.enableDamping = true;
+  controls.dampingFactor = 0.09;
+  controls.minDistance = 60;
+  controls.maxDistance = 2000;
+
+  scene.add(new THREE.HemisphereLight(0xffffff, 0x59707a, 2.1));
+  const key = new THREE.DirectionalLight(0xffffff, 2.0);
+  key.position.set(140, -180, 230);
+  scene.add(key);
+  const fill = new THREE.DirectionalLight(0x9dc0ff, 0.8);
+  fill.position.set(-190, 140, 40);
+  scene.add(fill);
+
+  const material = new THREE.MeshStandardMaterial({
+    color: 0x86aab1, roughness: 0.52, metalness: 0.06,
+    side: THREE.DoubleSide, flatShading: true,
+  });
+  const loader = new STLLoader();
+  const group = new THREE.Group();
+  scene.add(group);
+  let fitRadius = 0;
+  let fitDist = 320;
+  const fitCenter = new THREE.Vector3(0, 0, 30);
+
+  const resize = () => {
+    const { clientWidth: w, clientHeight: h } = host;
+    if (!w || !h) return;
+    renderer.setSize(w, h);
+    camera.aspect = w / h;
+    camera.updateProjectionMatrix();
+  };
+  new ResizeObserver(resize).observe(host);
+  resize();
+
+  const frame = () => {
+    controls.update();
+    renderer.render(scene, camera);
+    requestAnimationFrame(frame);
+  };
+  frame();
+
+  const placeCamera = (azDeg, elDeg) => {
+    const az = (azDeg * Math.PI) / 180;
+    const el = (elDeg * Math.PI) / 180;
+    camera.position.set(
+      fitCenter.x + fitDist * Math.sin(az) * Math.cos(el),
+      fitCenter.y - fitDist * Math.cos(az) * Math.cos(el),
+      fitCenter.z + fitDist * Math.sin(el),
+    );
+    controls.target.copy(fitCenter);
+    camera.lookAt(fitCenter);
+  };
+
+  const fitTo = (box) => {
+    const sphere = box.getBoundingSphere(new THREE.Sphere());
+    fitCenter.copy(sphere.center);
+    const fovY = (camera.fov * Math.PI) / 180;
+    const fovX = 2 * Math.atan(Math.tan(fovY / 2) * camera.aspect);
+    fitDist = (sphere.radius / Math.sin(Math.min(fovY, fovX) / 2)) * 1.1;
+    fitRadius = sphere.radius;
+    camera.near = Math.max(1, fitDist - sphere.radius * 4);
+    camera.far = fitDist + sphere.radius * 8;
+    camera.updateProjectionMatrix();
+    placeCamera(34, 20);
+  };
+
+  paint = () => {
+    if (!current) return;
+    while (group.children.length) {
+      const child = group.children.pop();
+      child.geometry.dispose();
+    }
+    for (const file of current.files) {
+      const geo = loader.parse(file.buffer.buffer);
+      // The lid is drawn where it seats, so lift it clear to show the box.
+      if (file.id === 'lid' && lidOpen) geo.translate(0, 0, 24);
+      group.add(new THREE.Mesh(geo, material));
+    }
+    const box = new THREE.Box3().setFromObject(group);
+    const sphere = box.getBoundingSphere(new THREE.Sphere());
+    if (!fitRadius || Math.abs(sphere.radius - fitRadius) / fitRadius > 0.22) fitTo(box);
+    else { fitCenter.copy(sphere.center); controls.target.copy(sphere.center); }
+    renderer.render(scene, camera);
+  };
+
+  setView = (which) => {
+    if (which === 'front') placeCamera(0, 0);
+    if (which === 'top') placeCamera(0, 84);
+    if (which === 'iso') placeCamera(34, 20);
+  };
+} catch (err) {
+  document.getElementById('viewer').innerHTML =
+    '<div class="fallback">The 3D preview needs three.js from a CDN, which did not load.<br>'
+    + 'The STL downloads still work.</div>';
+  console.warn(err);
+}
+
+for (const b of document.querySelectorAll('.views button[data-view]')) {
+  b.addEventListener('click', () => setView(b.dataset.view));
+}
+
+lidBtn.addEventListener('click', () => {
+  lidOpen = !lidOpen;
+  lidBtn.textContent = lidOpen ? 'Lid up' : 'Lid down';
+  paint();
+});
+
+paintPresets();
+rebuild();
+</script>
+</body>
+</html>
